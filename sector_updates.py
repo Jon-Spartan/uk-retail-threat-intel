@@ -2,10 +2,10 @@
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from briefings import utc_time
+from briefings import monitoring_topic, utc_time
 from official_updates import FILENAME as OFFICIAL, refresh_updates, story_url, valid_title, validate_updates
 from operations import atomic_write
 from press_updates import FILENAME as PRESS, https_path, refresh_press, validate_press, valid_research
@@ -67,22 +67,70 @@ def approved_citation(source):
     return False
 
 
-def briefing_headlines(directory, period, now):
-    from datetime import timedelta
-
+def available_headlines(directory, now):
     official, press = read(directory / OFFICIAL), read(directory / PRESS)
-    sector_ids = {row["id"] for row in (read(directory / FILENAME) or {}).get("records", [])}
-    window = timedelta(days=1 if period == "daily" else 7)
-    cutoff = (now - window).date().isoformat()
     stories = [item for item in (official or {}).get("stories", [])
-               if official["sources"][item["source"]] == "current" and item["published_at"][:10] >= cutoff]
+               if official["sources"][item["source"]] == "current"
+               and utc_time(item["published_at"]) <= now]
     if press and press["research"] == "current":
-        stories.extend(item for item in press["stories"] if item["source"] == "sans" and item["date"] >= cutoff)
-    stories.sort(key=lambda item: (item["id"] in sector_ids, item.get("published_at", item.get("date")), item["id"]),
-                 reverse=True)
-    return [{"title": item["title"], "source": PUBLISHERS[item["source"]], "url": item["url"]}
-            for item in stories]
+        stories.extend(item for item in press["stories"]
+                       if item["source"] == "sans" and item["date"] <= now.date().isoformat())
+    return list({item["id"]: item for item in stories}.values())
 
+
+def headline_date(item):
+    return item.get("published_at", item.get("date"))[:10]
+
+
+def headline_key(item):
+    title = re.sub(r"^(?:CC-\d+|\d{4}-\d{3}):?\s*-?\s*", "", item["title"], flags=re.I)
+    return " ".join(re.findall(r"\w+", title.casefold()))
+
+
+def briefing_headlines(directory, period, now):
+    sector_ids = {row["id"] for row in (read(directory / FILENAME) or {}).get("records", [])}
+    days = 1 if period == "daily" else 6
+    cutoff = now - timedelta(days=1 if period == "daily" else 7)
+    date_only_cutoff = (now - timedelta(days=days)).date().isoformat()
+    recent = [item for item in available_headlines(directory, now)
+              if (utc_time(item["published_at"]) >= cutoff if "published_at" in item
+                  else item["date"] >= date_only_cutoff)]
+    def priority(item):
+        topic = monitoring_topic(item["title"])
+        topic_name = topic[1] if topic else ""
+        retail_focus = item["id"] in sector_ids or topic_name in {
+            "Online storefronts", "Suppliers and logistics", "Payments",
+        }
+        return (retail_focus, bool(topic), item.get("published_at", item.get("date")), item["id"])
+
+    recent.sort(key=priority, reverse=True)
+    seen = set()
+    headlines = []
+    for item in recent:
+        key = headline_key(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        headlines.append({"title": item["title"], "source": PUBLISHERS[item["source"]],
+                          "url": item["url"], "publication_date": headline_date(item)})
+    return headlines
+
+
+def weekly_headline_topics(directory, now):
+    cutoff = (now.date() - timedelta(days=6)).isoformat()
+    previous = (now.date() - timedelta(days=13)).isoformat()
+    observed = set()
+    counts = {}
+    for item in available_headlines(directory, now):
+        day = headline_date(item)
+        topic = monitoring_topic(item["title"])
+        window = int(day < cutoff)
+        key = (window, headline_key(item))
+        if day < previous or topic is None or key in observed:
+            continue
+        observed.add(key)
+        counts.setdefault(topic[1], [0, 0])[window] += 1
+    return counts
 
 
 def build(directory, checked=None, previous_ids=()):

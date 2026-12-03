@@ -78,7 +78,8 @@ class BriefingTests(unittest.TestCase):
         self.assertNotIn("private-field-marker", json.dumps(request))
         self.assertNotIn("Offline actor label", json.dumps(request))
         text = render_summary(document)
-        self.assertIn("mentions payment or checkout security. [S01]", text)
+        self.assertIn("Payment checkout security fixture", text)
+        self.assertIn("storefront owners and agencies", text)
         self.assertIn(ARTICLE["url"], text)
         self.assertNotIn(ARTICLE["summary"], text)
         self.assertNotIn("CVE-2023-34362", text)
@@ -92,7 +93,7 @@ class BriefingTests(unittest.TestCase):
         self.assertEqual(snapshot_sources([dict(KEV, cves=["CVE-1900-0001"])], "weekly"), [])
         (document, state), _ = self.run_model(json.dumps(SELECTION), (KEV,), "weekly")
         self.assertEqual(state, "available")
-        self.assertIn("CISA lists CVE-2023-34362", render_summary(document))
+        self.assertIn("lists CVE-2023-34362 as known exploited", render_summary(document))
         document["sources"][0]["kev_cve"] = "CVE-2024-0001"
         with self.assertRaisesRegex(BriefingValidationError, "Invalid KEV claim source"):
             validate_briefing(document, "weekly")
@@ -116,6 +117,20 @@ class BriefingTests(unittest.TestCase):
                 self.assertEqual(state, "available")
                 self.assertIn("Using deterministic selection", logs.output[-1])
                 self.assertNotIn("Unsupported attribution", render_summary(document))
+
+    def test_deterministic_editions_name_developments_and_compare_weekly_coverage(self):
+        dated = dict(ARTICLE, publication_date="2026-12-03")
+        key = "Online storefronts"
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}):
+            document, state = pipeline.generate_briefing(
+                (dated, KEV), "weekly", "current", weekly_topics={key: [2, 1]},
+            )
+        self.assertEqual((document["method"], state), ("deterministic", "available"))
+        text = render_summary(document)
+        self.assertIn('Offline Publisher (2026-12-03) reports “Payment checkout security fixture”.', text)
+        self.assertIn("Check inventory for the product named in CVE-2023-34362", text)
+        self.assertIn("Online storefronts · 2 this week, 1 in the previous seven days", text)
+        self.assertNotIn("selected for sector review", text)
 
     def test_sdk_failure_is_sanitized(self):
         with self.assertLogs(level="WARNING") as logs:

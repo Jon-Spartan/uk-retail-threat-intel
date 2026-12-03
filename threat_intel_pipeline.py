@@ -16,7 +16,7 @@ import requests
 from bs4 import BeautifulSoup
 from google import genai
 from briefings import (
-    BriefingValidationError, SECTION_LIMIT, CVE_PATTERN, KEV_PUBLISHER, candidate_items, discard_legacy_briefings, utc_time,
+    BriefingValidationError, SECTION_LIMIT, CVE_PATTERN, KEV_PUBLISHER, monitoring_topic, operational_items, discard_legacy_briefings, utc_time,
     kev_article_url, load_briefing_pair, parse_json, production_cve, render_summary,
     response_schema, snapshot_sources, validate_briefing, validate_selection, validate_sources,
 )
@@ -408,13 +408,13 @@ BRIEFING_SYSTEM_INSTRUCTION = (
 )
 
 
-def generate_briefing(articles, period, coverage, is_peak=False):
+def generate_briefing(articles, period, coverage, is_peak=False, weekly_topics=None):
     api_key = os.getenv("GEMINI_API_KEY")
-    sources = snapshot_sources(articles, period)
+    sources = snapshot_sources(articles, period, dated=True)
     selection = None
     if api_key and sources:
         try:
-            candidates = candidate_items(sources)
+            candidates = operational_items(sources)
             request_data = {
                 "period": period,
                 "peak_trading": is_peak,
@@ -444,11 +444,19 @@ def generate_briefing(articles, period, coverage, is_peak=False):
 
     method = "gemini" if selection is not None else "deterministic"
     if selection is None:
-        selection = {section: [source["id"] for source in sources[:limit]]
+        ordered, deferred, seen_topics = [], [], set()
+        for source in sources:
+            topic = monitoring_topic(source["title"])
+            key = "CISA KEV" if source["kev_cve"] else topic[1] if topic else None
+            target = ordered if key and key not in seen_topics else deferred
+            target.append(source)
+            seen_topics.add(key)
+        ranked = ordered + deferred
+        selection = {section: [source["id"] for source in ranked[:limit]]
                      for section, limit in SECTION_LIMIT[period].items()}
     now = datetime.now(timezone.utc).isoformat()
     document = {
-        "schema_version": 1, "method": method, "period": period, "coverage": coverage,
+        "schema_version": 2, "weekly_topics": weekly_topics or {}, "method": method, "period": period, "coverage": coverage,
         "generated_at": now, "validated_at": now, "sources": sources, "selection": selection,
     }
     validate_briefing(document, period)
@@ -606,11 +614,12 @@ def update_briefing(articles, collection_state, status, weekly=False, is_peak=Fa
     if collection_state == "failed" and not Path("data/sector_updates.json").exists():
         document, state = None, "failed"
     else:
-        from sector_updates import briefing_headlines
+        from sector_updates import briefing_headlines, weekly_headline_topics
         now = datetime.now(timezone.utc)
         headlines = briefing_headlines(Path("data"), period, now)
         cutoff = (now - timedelta(days=1 if period == "daily" else 7)).timestamp()
-        recent = [item for item in articles if not item.get("carried_forward") and item.get("_timestamp", 0) >= cutoff]
+        recent = [{**item, "publication_date": datetime.fromtimestamp(item["_timestamp"], timezone.utc).date().isoformat()}
+                  for item in articles if not item.get("carried_forward") and item.get("_timestamp", 0) >= cutoff]
         # Keep a slot for catalogue evidence when headlines are plentiful.
         ordered = headlines[:1] + recent[:1] + headlines[1:] + recent[1:]
         from sector_updates import OFFICIAL, PRESS, read
@@ -621,7 +630,9 @@ def update_briefing(articles, collection_state, status, weekly=False, is_peak=Fa
                                                   or press and press["research"] == "current"):
             document, state = None, "failed"
         else:
-            document, state = generate_briefing(ordered, period, "partial" if incomplete else "current", is_peak=is_peak)
+            topics = weekly_headline_topics(Path("data"), now) if weekly else {}
+            document, state = generate_briefing(ordered, period, "partial" if incomplete else "current",
+                                                is_peak=is_peak, weekly_topics=topics)
 
     if document is not None:
         atomic_write(path, render_summary(document))
