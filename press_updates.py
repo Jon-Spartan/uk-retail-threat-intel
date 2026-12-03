@@ -4,6 +4,7 @@ import json
 import os
 import re
 from datetime import date, datetime, timedelta, timezone
+from html import unescape
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -25,7 +26,7 @@ PRESS_PATHS = {
     "record": ("therecord.media", r"/[a-z0-9-]+"),
 }
 RESEARCH_TOPIC = re.compile(r"\b(?:patch\w*|updates?|authenticat\w*|syslog|logging|defen[cs]\w*|"
-                            r"incident response|detection|monitoring|mitigat\w*)\b", re.I)
+                            r"incident response|detection|monitoring|mitigat\w*|passwords?|cryptograph\w*|cyber[ -]?security)\b", re.I)
 LIMIT = 6
 RECENT = timedelta(days=30)
 
@@ -133,7 +134,7 @@ def research_stories(body, checked, observation=None):
         if published and published <= checked and (newest is None or published > newest):
             newest = published
         url = https_path(item.get("link"))
-        title = " ".join(item.get("title", "").split())
+        title = " ".join(unescape(item.get("title", "")).split())
         if not url or url.netloc != "isc.sans.edu" or not date_value or not valid_research(title):
             continue
         path = re.fullmatch(r"/diary/(?:rss/)?([0-9]+)", url.path)

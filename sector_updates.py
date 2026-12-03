@@ -21,7 +21,7 @@ FUNCTIONS = {
     "ecommerce": r"\be[ -]?commerce\b|\bonline shop(?:ping|s)?\b|\bcheckout\b",
     "payments": r"\b(?:payments?|payment cards?|point[ -]of[ -]sale|skimming)\b",
     "physical_stores": r"\b(?:retail(?:ers?|ing)?|supermarkets?|high street)\b",
-    "supply_chain": r"\b(?:supply[ -]chains?|suppliers?|third[ -]party compromise)\b",
+    "supply_chain": r"\b(?:supply[ -]chains?|suppliers?|third[ -]party compromise|outsourced IT|managed service providers?)\b",
     "logistics": r"\b(?:logistics|warehous(?:e|es|ing)|couriers?|parcel delivery|freight)\b",
 }
 UK = re.compile(r"\b(?:UK|United Kingdom|British|England|Scotland|Wales|Northern Ireland)\b", re.I)
