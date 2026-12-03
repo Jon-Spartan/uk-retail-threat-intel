@@ -26,7 +26,7 @@ from retail_intelligence import REGISTER, validate_register
 from intelligence_history import FILENAME as HISTORY_FILE, validate_history
 
 
-from sector_updates import FILENAME as SECTOR_FILE, approved_citation, validate as validate_sector
+from sector_updates import FILENAME as SECTOR_FILE, approved_citation, classify as classify_sector, validate as validate_sector
 
 REQUIRED = ("threats.json", "intelligence_status.json", "threats.stix.json", "feed.xml")
 OPTIONAL = (
@@ -439,14 +439,27 @@ def restore_data(source, destination):
         isinstance(status.get(period), dict) and set(status[period]) == LEGACY_STATUS_FIELDS
         for period in ("daily", "weekly")
     )
-    if not legacy:
+    if not legacy and SECTOR_FILE not in files:
         replace_data(validate_release_data(source, allow_legacy=True), destination)
         return
     with TemporaryDirectory() as temporary:
         upgraded = Path(temporary)
         copy_files(files, upgraded)
-        discard_legacy_briefings(status, upgraded)
-        (upgraded / "intelligence_status.json").write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
+        if legacy:
+            discard_legacy_briefings(status, upgraded)
+            (upgraded / "intelligence_status.json").write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
+        if SECTOR_FILE in files:
+            # Derive monitoring leads again when classifier rules change between runs.
+            require(OFFICIAL_UPDATES_FILE in files and PRESS_UPDATES_FILE in files, "Missing headline inputs.")
+            official = read_json(files[OFFICIAL_UPDATES_FILE])
+            press = read_json(files[PRESS_UPDATES_FILE])
+            validate_updates(official, restoring=True)
+            validate_press(press, restoring=True)
+            sector = read_json(files[SECTOR_FILE])
+            require(isinstance(sector, dict) and "records" in sector, "Invalid sector update document.")
+            sector["records"] = classify_sector(official, press)
+            (upgraded / SECTOR_FILE).write_text(json.dumps(sector, ensure_ascii=False, indent=2) + "\n",
+                                                encoding="utf-8")
         replace_data(validate_release_data(upgraded, allow_legacy=True), destination)
 
 
