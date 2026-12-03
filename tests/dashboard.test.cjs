@@ -8,7 +8,7 @@ const {aggregate, search, executiveStories} = require('../assets/retail.js');
 const retailRegister = require('../assets/retail-intelligence.json');
 
 async function chooseView(page, name) {
-  await page.getByRole('button', {name: 'Open navigation'}).click();
+  await page.getByRole('button', {name: 'More navigation'}).click();
   await page.getByRole('dialog', {name: 'More views'}).getByRole('link', {name, exact: true}).click();
 }
 
@@ -170,7 +170,7 @@ test('Retail Signal is the home page and preserves evidence, local follow-ups an
   assert.equal(await page.locator('.signal-masthead .signal-brand').count(), 1);
   assert.equal(await page.locator('.signal-nav [aria-current="page"]').innerText(), 'Briefings');
   await page.getByRole('button', {name: 'Switch to dark theme'}).click();
-  await page.getByRole('button', {name: 'Open navigation'}).click();
+  await page.getByRole('button', {name: 'More navigation'}).click();
   await page.getByRole('dialog').getByRole('link', {name: 'Back to Retail Signal'}).click();
   await page.getByRole('heading', {name: 'UK retail cyber risk'}).waitFor();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');

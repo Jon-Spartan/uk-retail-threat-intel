@@ -106,7 +106,7 @@ try {
       nodes.length > 0 && nodes.every(node => node.textContent === 'Critical')), true)
     assert.equal(await severity.evaluate(node => node === document.activeElement), true)
   }
-  const menuButton = desktop.getByRole('button', {name: 'Open navigation'})
+  const menuButton = desktop.getByRole('button', {name: 'More navigation'})
   await menuButton.click()
   const menu = desktop.getByRole('dialog', {name: 'More views'})
   await menu.getByRole('link', {name: 'My Stack', exact: true}).waitFor()
@@ -144,7 +144,7 @@ try {
 
   const phone = await pageAt(320, 800)
   await phone.goto(url + '#/overview', {waitUntil: 'networkidle'})
-  const nav = phone.getByRole('button', {name: 'Open navigation'})
+  const nav = phone.getByRole('button', {name: 'More navigation'})
   await nav.click()
   await phone.getByRole('dialog').getByRole('link', {name: 'Intelligence Feed'}).click()
   await phone.getByRole('heading', {name: 'Intelligence Feed', exact: true}).waitFor()

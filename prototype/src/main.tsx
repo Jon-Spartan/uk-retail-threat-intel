@@ -175,7 +175,7 @@ function App() {
       <button className="icon-button" type="button" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
         title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
         onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}><Icon name="moon"/></button>
-      <button className="button signal-more" type="button" aria-label="Open navigation" aria-haspopup="dialog"
+      <button className="button signal-more" type="button" aria-label="More navigation" aria-haspopup="dialog"
         onClick={() => navigation.current?.showModal()}><Icon name="menu"/><span>More</span></button>
     </>}/>
     <main id="main-content" tabIndex={-1} ref={main} className="page signal-shell">
