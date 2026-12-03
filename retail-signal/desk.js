@@ -1,3 +1,9 @@
+try {
+  document.documentElement.dataset.theme = localStorage.getItem('retail_signal_theme') === 'dark' ? 'dark' : 'light';
+} catch {
+  document.documentElement.dataset.theme = 'light';
+}
+
 const upstream = new URL('./data/', import.meta.url);
 const followupStorage = 'uk-retail-signal-followups-v1';
 const day = 86400000;
@@ -214,13 +220,18 @@ document.querySelectorAll('[data-filter]').forEach(button => button.addEventList
   document.querySelectorAll('[data-filter]').forEach(tab=>tab.setAttribute('aria-pressed',String(tab === button)));
   renderFeed();
 }));
-document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
+function showView(button) {
   const showSaved = button.dataset.view === 'saved';
   $('saved').hidden = !showSaved;
   $('desk').hidden = showSaved;
   document.querySelectorAll('[data-view]').forEach(tab=>tab === button ? tab.setAttribute('aria-current','page') : tab.removeAttribute('aria-current'));
   if (showSaved) renderSaved();
-}));
+}
+
+document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => showView(button)));
+if (new URLSearchParams(location.search).get('view') === 'follow-ups') {
+  showView(document.querySelector('[data-view="saved"]'));
+}
 $('search').addEventListener('input', () => {shown = 7; renderFeed();});
 $('more').addEventListener('click', () => {
   const first = shown;
