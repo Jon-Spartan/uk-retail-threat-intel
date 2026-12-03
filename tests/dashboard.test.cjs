@@ -291,9 +291,8 @@ test('retail windows count distinct report IDs and Executive uses the same 30-da
 });
 
 test('Retail Centre searches locally, preserves unknowns and safely links reviewed evidence on mobile', async t => {
-  const board = await dashboard(t, {'data/threats.json': [], 'data/intelligence_status.json': 404}, {hash: '#retail'});
+  const board = await dashboard(t, {'data/threats.json': [], 'data/intelligence_status.json': 404}, {hash: '#retail', clock: new Date('2026-11-27T10:00:00Z')});
   const {page, requests} = board;
-  await page.clock.setFixedTime(new Date('2026-11-27T10:00:00Z'));
   await page.setViewportSize({width: 390, height: 844});
   await page.getByText('4 distinct incident records', {exact: false}).waitFor();
   assert.equal(await page.locator('#retailMetrics dd').count(), 12);
