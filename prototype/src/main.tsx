@@ -58,6 +58,7 @@ function route() {
 
 function Navigation({view, onNavigate}: {view: View; onNavigate?: () => void}) {
   return <nav className="navigation" aria-label="Intelligence views">
+    {hostedPreview && <a href="./" onClick={onNavigate}><Icon name="overview"/><span>Back to Retail Signal</span></a>}
     {(['Overview', 'Explore', 'Sectors', 'Workspace'] as const).map(group => <div key={group} className="nav-group">
       <p>{group}</p>{(Object.keys(views) as View[]).filter(key => key !== 'roundup' && views[key].group === group).map(key =>
         <a key={key} href={'#/' + key} aria-current={key === view ? 'page' : undefined} onClick={onNavigate}>

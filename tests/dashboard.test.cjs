@@ -134,6 +134,7 @@ test('Retail Signal is the home page and preserves evidence, local follow-ups an
     'data/daily_briefing.json': {schema_version: 3, period: 'daily', generated_at: stamp,
       selection: {facts: ['S01']}, decisions: {S01: {status: 'new', remediation: null}},
       sources: [{id: 'S01', title: kev.title, publisher: kev.source, url: kev.url, kev_cve: 'CVE-2026-10001'}]},
+    'data/daily_summary.md': 404,
     'data/weekly_briefing.json': 404,
   }, {pathSuffix: '', legacy: false});
   const {page} = board;
@@ -154,6 +155,16 @@ test('Retail Signal is the home page and preserves evidence, local follow-ups an
   await page.locator('#saved-list').getByText('Reviewed', {exact: true}).waitFor();
   await page.setViewportSize({width: 390, height: 844});
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const nav = page.getByRole('navigation', {name: 'Desk views'});
+  for (const [name, route] of [['Retail watch', 'retail'], ['Vulnerabilities', 'radar'],
+    ['Briefings', 'briefings/daily'], ['Source health', 'health']]) {
+    assert.equal(await nav.getByRole('link', {name, exact: true}).getAttribute('href'), './classic.html#/' + route);
+  }
+  await nav.getByRole('link', {name: 'Briefings', exact: true}).click();
+  await page.getByRole('heading', {name: 'Intelligence Briefings', exact: true}).waitFor();
+  await page.getByRole('button', {name: 'Open navigation'}).click();
+  await page.getByRole('dialog').getByRole('link', {name: 'Back to Retail Signal'}).click();
+  await page.getByRole('heading', {name: 'UK retail cyber risk'}).waitFor();
   await page.goto(origin + base + '#/briefings/weekly');
   await page.waitForURL(url => url.pathname === base + 'classic.html' && url.hash === '#/briefings/weekly');
   await page.getByRole('heading', {name: 'Intelligence Briefings', exact: true}).waitFor();
