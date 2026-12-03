@@ -59,7 +59,7 @@ async function dashboard(t, initialResponses, {checkCsp = false, clock = false, 
   const responses = {'data/official_updates.json': 404, 'data/press_updates.json': 404, 'data/flash_alert.json': 404,
     'site_status.json': 404, 'data/intelligence_history.json': 404,
     'data/executive_previous.json': 404, 'data/sector_updates.json': 404, ...initialResponses};
-  if (clock) await page.clock.install();
+  if (clock) await page.clock.install(clock instanceof Date ? {time: clock} : undefined);
   if (checkCsp) {
     await page.addInitScript(() => {
       window.fixtureCspViolation = false;
@@ -512,9 +512,8 @@ test('Executive compares new records while open, marks them seen and shows real 
       {collected_at: '2026-11-27T12:00:00+00:00', severity: {CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, UNKNOWN: 0}, kev: 0}
     ]},
     'site_status.json': {prepared_at: stamp, data_updated_at: '2026-11-20T11:30:00+00:00'}
-  }, {pathSuffix: '', hash: '#/overview', legacy: false, clock: true});
+  }, {pathSuffix: '', hash: '#/overview', legacy: false, clock: new Date(now)});
   const {page, responses} = board;
-  await page.clock.setFixedTime(new Date(now));
   await page.getByText('What changed since your last visit?').waitFor();
   await page.getByText(/No additions in the available window/).first().waitFor();
   await page.getByText('View daily counts').click();
