@@ -40,7 +40,10 @@ svg { display: block; flex: none; }
 .navigation a { color: var(--muted); display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 9px; text-decoration: none; border: 1px solid transparent; border-radius: 8px; white-space: nowrap; font-size: .88rem; }
 .navigation a:hover { background: var(--raised); color: var(--text); }
 .navigation a[aria-current] { color: var(--accent); background: color-mix(in srgb,var(--accent) 12%,var(--rail)); border-color: var(--border); font-weight: 650; }
-.icon-button,.button,.icon-button:hover,.button:hover { background: var(--raised); }
+.icon-button,.button { display: inline-flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; border: 1px solid var(--field-border); border-radius: 7px; background: var(--surface); color: var(--text); }
+.icon-button { width: 44px; flex: none; }
+.button { padding: 0 11px; font-size: .88rem; }
+.icon-button:hover,.button:hover { background: var(--raised); }
 .page { padding-block: clamp(18px, 2.2vw, 32px); display: grid; gap: 16px; min-width: 0; }
 .page-heading { display: flex; justify-content: space-between; gap: 10px; align-items: end; }
 .page-heading p { margin-top: 7px; }
