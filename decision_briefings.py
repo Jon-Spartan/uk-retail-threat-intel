@@ -29,6 +29,13 @@ def qualifies(publisher, title, kev_cve=None):
     ))
 
 
+def remediation_key(remediation):
+    evidence = remediation or {}
+    ranges = {tuple(sorted(row.items())) for row in evidence.get("affected_versions", [])}
+    links = set(evidence.get("vendor_advisories", []))
+    return ranges, links
+
+
 def decision_candidates(articles, headlines, previous, period, now):
     """Carry selected weekly leads for four weeks using their original evidence date."""
     day = now.date().isoformat()
@@ -68,7 +75,8 @@ def decision_candidates(articles, headlines, previous, period, now):
     for url, article in qualified.items():
         earlier = prior.get(url)
         old = old_decisions.get(earlier["id"], {}) if earlier else {}
-        update = bool(earlier and old.get("remediation") != article["remediation"] and article["remediation"])
+        update = bool(earlier and article["remediation"]
+                      and remediation_key(old.get("remediation")) != remediation_key(article["remediation"]))
         # A temporary enrichment failure cannot erase previously collected version evidence.
         if earlier and article["remediation"] is None and old.get("remediation"):
             article["remediation"] = old["remediation"]
