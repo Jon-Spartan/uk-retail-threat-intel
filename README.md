@@ -81,7 +81,7 @@ Leave **Latest from official sources** open on a screen to see new headlines app
 
 **Cyber news and research** collects SANS Internet Storm Center diary headlines. Official news and research coverage also comes from UK NCSC and CERT-EU. The workflow publishes eligible titles, dates and original links. It uses the existing press citations only as historical references.
 
-Run `python -m official_updates`, `python -m press_updates`, and `python -m sector_updates` from the repository root before running the main collector. The retail classifier matches retail, e-commerce, payments, logistics and supply-chain terms in cyber headlines. It prioritises explicit UK references and labels matches as monitoring leads. The existing dated retail archive remains accessible.
+Run `python -m sector_updates` from the repository root before running the main collector. The retail classifier matches retail, e-commerce, payments, logistics and supply-chain terms in cyber headlines. It prioritises explicit UK references and labels matches as monitoring leads. The existing dated retail archive remains accessible.
 
 **Service Health & Exports** distinguishes the last attempt, last successful vulnerability collection, last newly observed item and Pages response timestamp. The Pages deployment time shown in the dashboard comes from the served status file’s HTTP Last-Modified header. Per-source counts describe the latest check. A successful empty result has zero accepted records. Failed checks keep eligible records from the previous validated dataset until the relevant retention window expires. **Reload published data** requests fresh browser responses from Pages.
 

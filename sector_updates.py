@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from briefings import utc_time
-from official_updates import FILENAME as OFFICIAL, story_url, valid_title, validate_updates
+from official_updates import FILENAME as OFFICIAL, refresh_updates, story_url, valid_title, validate_updates
 from operations import atomic_write
-from press_updates import FILENAME as PRESS, https_path, validate_press, valid_research
+from press_updates import FILENAME as PRESS, https_path, refresh_press, validate_press, valid_research
 
 FILENAME = "sector_updates.json"
 PUBLISHERS = {
@@ -85,14 +85,14 @@ def briefing_headlines(directory, period, now):
 
 
 
-def build(directory, checked=None):
+def build(directory, checked=None, previous_ids=()):
     checked = checked or datetime.now(timezone.utc)
     official, press = read(directory / OFFICIAL), read(directory / PRESS)
     validate_updates(official, restoring=True)
     validate_press(press, restoring=True)
     prior = read(directory / FILENAME) or {}
     current = {item["id"] for item in official["stories"] + press["stories"]}
-    previous = set(prior.get("headline_ids", []))
+    previous = set(prior.get("headline_ids", previous_ids))
     last_new = checked.isoformat() if current - previous else prior.get("last_new_at")
     document = {
         "checked_at": checked.isoformat(),
@@ -116,5 +116,13 @@ def validate(document, official, press):
         raise ValueError("Sector updates do not match the validated headlines.")
 
 
+def collect(directory):
+    previous_ids = {story["id"] for name in (OFFICIAL, PRESS)
+                    for story in (read(directory / name) or {}).get("stories", [])}
+    refresh_updates(directory / OFFICIAL)
+    refresh_press(directory / PRESS, automated=True)
+    build(directory, previous_ids=previous_ids)
+
+
 if __name__ == "__main__":
-    build(Path("data"))
+    collect(Path("data"))
