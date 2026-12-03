@@ -106,8 +106,13 @@ try {
       nodes.length > 0 && nodes.every(node => node.textContent === 'Critical')), true)
     assert.equal(await severity.evaluate(node => node === document.activeElement), true)
   }
-  await desktop.getByRole('button', {name: 'Collapse sidebar'}).click()
-  assert.equal(await desktop.getByRole('button', {name: 'Expand sidebar'}).getAttribute('aria-expanded'), 'false')
+  const menuButton = desktop.getByRole('button', {name: 'Open navigation'})
+  await menuButton.click()
+  const menu = desktop.getByRole('dialog', {name: 'More views'})
+  await menu.getByRole('link', {name: 'My Stack', exact: true}).waitFor()
+  await desktop.keyboard.press('Escape')
+  await menu.waitFor({state: 'hidden'})
+  assert.equal(await menuButton.evaluate(node => node === document.activeElement), true)
   const opener = desktop.getByRole('button', {name: 'Search intelligence'})
   const before = requests.length
   await opener.click()

@@ -60,14 +60,14 @@ function Navigation({view, onNavigate}: {view: View; onNavigate?: () => void}) {
   return <nav className="navigation" aria-label="Intelligence views">
     {hostedPreview && <a href="./" onClick={onNavigate}><Icon name="overview"/><span>Back to Retail Signal</span></a>}
     {(['Overview', 'Explore', 'Sectors', 'Workspace'] as const).map(group => <div key={group} className="nav-group">
-      <p>{group}</p>{(Object.keys(views) as View[]).filter(key => key !== 'roundup' && views[key].group === group).map(key =>
+      <p>{group}</p>{(Object.keys(views) as View[]).filter(key => views[key].group === group).map(key =>
         <a key={key} href={'#/' + key} aria-current={key === view ? 'page' : undefined} onClick={onNavigate}>
           <Icon name={views[key].icon}/><span>{key === 'retail' ? 'Retail Sector' : views[key].title}</span>
         </a>)}</div>)}
   </nav>
 }
 
-function SignalMasthead({view}: {view: View}) {
+function SignalMasthead({view, actions}: {view: View; actions: React.ReactNode}) {
   return <header className="signal-masthead">
     <a className="signal-brand" href="./"><span className="signal-mark" aria-hidden="true">◈</span>
       Retail Signal<span className="signal-sector">UK retail</span></a>
@@ -79,6 +79,7 @@ function SignalMasthead({view}: {view: View}) {
       <a href="./?view=follow-ups">Follow-ups</a>
       <a href="#/health" aria-current={view === 'health' ? 'page' : undefined}>Source health</a>
     </nav>
+    <div className="signal-actions">{actions}</div>
   </header>
 }
 
@@ -114,7 +115,6 @@ function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [refreshVersion, setRefreshVersion] = useState(0)
   const {stack, update: updateStack} = useMyStack()
-  const [collapsed, setCollapsed] = useState(false)
   const [theme, setTheme] = useState(() => {
     try { return localStorage.getItem('retail_signal_theme') === 'dark' ? 'dark' : 'light' }
     catch { return 'light' }
@@ -167,56 +167,45 @@ function App() {
   const view = views[current.view]
   return <>
     <a className="skip-link" href="#main-content" onClick={event => {event.preventDefault(); main.current?.focus()}}>Skip to main content</a>
-    <SignalMasthead view={current.view}/>
-    <div className={'app' + (collapsed ? ' is-collapsed' : '')}>
-    <aside className="sidebar">
-      <Navigation view={current.view}/>
-      <div className="sidebar-bottom"><span>Public-source intelligence</span>
-        <button className="icon-button" type="button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}><Icon name="collapse"/></button></div>
-    </aside>
-    <div className="workspace">
-      <header className="topbar">
-        <button className="mobile-menu icon-button" type="button" onClick={() => navigation.current?.showModal()} aria-label="Open navigation"><Icon name="menu"/></button>
-        <div className="breadcrumbs"><span>{view.group}</span><span aria-hidden="true">/</span><strong>{view.title}</strong></div>
-        <div className="top-actions">
-          <button className="search-trigger" type="button" onClick={() => {
-            search.current?.showModal()
-            search.current?.querySelector('input')?.focus()
-          }} aria-label="Search intelligence"><Icon name="search"/><span>Search intelligence</span></button>
-          <div className="top-status"><State>{collectionState(snapshot)}</State></div>
-          <button className="icon-button" type="button" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}><Icon name="moon"/></button>
-        </div>
-      </header>
-      <main id="main-content" tabIndex={-1} ref={main} className="page">
-        <div className="page-heading"><div><h1 tabIndex={-1} ref={heading}>{view.title}</h1><p>{view.description}</p></div>
-          {!hostedPreview && <span className="prototype-label">Local prototype</span>}</div>
-        <Flash snapshot={snapshot}/>
-        {!current.valid && <div className="notice">This route is unavailable in the prototype. Choose a view in the navigation.</div>}
-        <div className="overview-surface" hidden={current.view !== 'overview'}><Executive snapshot={snapshot}/></div>
-        {current.view === 'today' && <Today snapshot={snapshot} stack={stack}/>}
-        {current.view === 'retail' && <><Retail snapshot={snapshot} selected={current.id}/><DisclosureWatch sector="retail"/></>}
-        {current.view === 'disclosures' && <DisclosureWatch/>}
-        {(current.view === 'legal' || current.view === 'finance' || current.view === 'healthcare' || current.view === 'ai') &&
-          <TopicWatch key={current.view} topic={current.view} snapshot={snapshot}/>}
-        {current.view === 'radar' && <Radar snapshot={snapshot} selected={current.id} initialSeverity={current.severity} technique={current.technique} stack={stack}/>}
-        {current.view === 'feed' && <Feed snapshot={snapshot} selected={current.id} source={current.source}/>}
-        {current.view === 'mitre' && <Mitre snapshot={snapshot}/>}
-        {current.view === 'briefings' && <Briefings snapshot={snapshot} period={current.id === 'weekly' ? 'weekly' : 'daily'}/>}
-        {current.view === 'roundup' && <Roundup/>}
-        {current.view === 'stack' && <MyStack snapshot={snapshot} stack={stack} update={updateStack}/>}
-        {current.view === 'review' && <ReviewQueueView snapshot={snapshot}/>}
-        {current.view === 'health' && <Health snapshot={snapshot} refresh={() => setRefreshVersion(value => value + 1)}/>}
-      </main>
-    </div>
+    <SignalMasthead view={current.view} actions={<>
+      <button className="icon-button" type="button" aria-label="Search intelligence" title="Search intelligence" onClick={() => {
+        search.current?.showModal()
+        search.current?.querySelector('input')?.focus()
+      }}><Icon name="search"/></button>
+      <button className="icon-button" type="button" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+        title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+        onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}><Icon name="moon"/></button>
+      <button className="button signal-more" type="button" aria-label="Open navigation" aria-haspopup="dialog"
+        onClick={() => navigation.current?.showModal()}><Icon name="menu"/><span>More</span></button>
+    </>}/>
+    <main id="main-content" tabIndex={-1} ref={main} className="page signal-shell">
+      <div className="page-heading">
+        <div><h1 tabIndex={-1} ref={heading}>{view.title}</h1><p>{view.description}</p></div>
+        {current.view === 'health' || current.view === 'radar' ? <State>{collectionState(snapshot)}</State> : null}
+      </div>
+      <Flash snapshot={snapshot}/>
+      {!current.valid && <div className="notice">This route is unavailable in the prototype. Choose a view in the navigation.</div>}
+      <div className="overview-surface" hidden={current.view !== 'overview'}><Executive snapshot={snapshot}/></div>
+      {current.view === 'today' && <Today snapshot={snapshot} stack={stack}/>}
+      {current.view === 'retail' && <><Retail snapshot={snapshot} selected={current.id}/><DisclosureWatch sector="retail"/></>}
+      {current.view === 'disclosures' && <DisclosureWatch/>}
+      {(current.view === 'legal' || current.view === 'finance' || current.view === 'healthcare' || current.view === 'ai') &&
+        <TopicWatch key={current.view} topic={current.view} snapshot={snapshot}/>}
+      {current.view === 'radar' && <Radar snapshot={snapshot} selected={current.id} initialSeverity={current.severity} technique={current.technique} stack={stack}/>}
+      {current.view === 'feed' && <Feed snapshot={snapshot} selected={current.id} source={current.source}/>}
+      {current.view === 'mitre' && <Mitre snapshot={snapshot}/>}
+      {current.view === 'briefings' && <Briefings snapshot={snapshot} period={current.id === 'weekly' ? 'weekly' : 'daily'}/>}
+      {current.view === 'roundup' && <Roundup/>}
+      {current.view === 'stack' && <MyStack snapshot={snapshot} stack={stack} update={updateStack}/>}
+      {current.view === 'review' && <ReviewQueueView snapshot={snapshot}/>}
+      {current.view === 'health' && <Health snapshot={snapshot} refresh={() => setRefreshVersion(value => value + 1)}/>}
+    </main>
     <SearchDialog dialog={search} snapshot={snapshot}/>
-    <dialog className="surface-dialog mobile-drawer" ref={navigation} aria-labelledby="mobile-nav-title">
-      <div className="dialog-heading"><h2 id="mobile-nav-title">Navigate</h2>
+    <dialog className="surface-dialog signal-menu" ref={navigation} aria-labelledby="signal-menu-title">
+      <div className="dialog-heading"><h2 id="signal-menu-title">More views</h2>
         <button className="button" type="button" onClick={() => navigation.current?.close()}>Close</button></div>
       <Navigation view={current.view} onNavigate={() => navigation.current?.close()}/>
     </dialog>
-  </div>
   </>
 }
 

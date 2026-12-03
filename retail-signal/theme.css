@@ -98,3 +98,24 @@
   .signal-sector { display: none; }
   .signal-nav :is(a,button) { padding: 7px 8px; font-size: .87rem; }
 }
+
+
+.signal-shell {
+  max-width: var(--signal-width);
+  margin-inline: auto;
+  padding-inline: clamp(12px, 2vw, 26px);
+}
+
+.signal-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+@media (max-width: 1020px) {
+  .signal-masthead .signal-nav { order: 2; width: 100%; }
+}
+
+@media (max-width: 425px) {
+  .signal-more span { display: none; }
+}
