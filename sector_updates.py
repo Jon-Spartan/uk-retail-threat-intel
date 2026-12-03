@@ -116,23 +116,6 @@ def briefing_headlines(directory, period, now):
     return headlines
 
 
-def weekly_headline_topics(directory, now):
-    cutoff = (now.date() - timedelta(days=6)).isoformat()
-    previous = (now.date() - timedelta(days=13)).isoformat()
-    observed = set()
-    counts = {}
-    for item in available_headlines(directory, now):
-        day = headline_date(item)
-        topic = monitoring_topic(item["title"])
-        window = int(day < cutoff)
-        key = (window, headline_key(item))
-        if day < previous or topic is None or key in observed:
-            continue
-        observed.add(key)
-        counts.setdefault(topic[1], [0, 0])[window] += 1
-    return counts
-
-
 def build(directory, checked=None, previous_ids=()):
     checked = checked or datetime.now(timezone.utc)
     official, press = read(directory / OFFICIAL), read(directory / PRESS)
