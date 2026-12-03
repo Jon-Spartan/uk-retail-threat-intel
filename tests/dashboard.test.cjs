@@ -7,6 +7,11 @@ const {buildModel} = require('../assets/executive.js');
 const {aggregate, search, executiveStories} = require('../assets/retail.js');
 const retailRegister = require('../assets/retail-intelligence.json');
 
+async function chooseView(page, name) {
+  await page.getByRole('button', {name: 'More navigation'}).click();
+  await page.getByRole('dialog', {name: 'More views'}).getByRole('link', {name, exact: true}).click();
+}
+
 const site = path.resolve(process.env.DASHBOARD_TEST_SITE || 'public-site');
 const origin = 'https://pages.example.invalid';
 const base = '/uk-retail-threat-intel/';
@@ -165,7 +170,7 @@ test('Retail Signal is the home page and preserves evidence, local follow-ups an
   assert.equal(await page.locator('.signal-masthead .signal-brand').count(), 1);
   assert.equal(await page.locator('.signal-nav [aria-current="page"]').innerText(), 'Briefings');
   await page.getByRole('button', {name: 'Switch to dark theme'}).click();
-  await page.getByRole('button', {name: 'Open navigation'}).click();
+  await page.getByRole('button', {name: 'More navigation'}).click();
   await page.getByRole('dialog').getByRole('link', {name: 'Back to Retail Signal'}).click();
   await page.getByRole('heading', {name: 'UK retail cyber risk'}).waitFor();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
@@ -355,7 +360,7 @@ test('themed tools and legacy links use canonical datasets without leaving the a
   assert.equal(new URL(page.url()).pathname, base + 'classic.html');
   assert.equal(await page.getByRole('link', {name: 'STIX 2.1 report bundle'}).getAttribute('href'), './data/threats.stix.json');
   assert.equal(await page.getByRole('link', {name: 'RSS intelligence feed'}).getAttribute('href'), './data/feed.xml');
-  await page.getByRole('link', {name: 'MITRE ATT&CK', exact: true}).click();
+  await chooseView(page, 'MITRE ATT&CK');
   const technique = page.getByRole('link', {name: /T1566/});
   assert.match(await technique.locator('..').innerText(), /T1566 Phishing\s+1$/);
   await technique.click();
@@ -448,7 +453,7 @@ test('sector and AI views match headlines locally and show coverage gaps', async
   const {page} = board;
   const pages = ['Legal Sector', 'Finance Sector', 'Healthcare Sector', 'AI Intelligence'];
   for (const [index, label] of pages.entries()) {
-    await page.getByRole('link', {name: label, exact: true}).click();
+    await chooseView(page, label);
     await page.getByRole('heading', {name: label, exact: true}).waitFor();
     const matches = page.getByRole('link', {name: titles[index], exact: true});
     await matches.waitFor();
@@ -468,10 +473,10 @@ test('sector and AI views match headlines locally and show coverage gaps', async
     assert.equal(await page.getByRole('link', {name: 'Retail bulletin', exact: true}).count(), 0);
   }
   assert.match(await page.title(), /Retail Signal$/);
-  await page.getByRole('link', {name: 'Retail Sector', exact: true}).click();
+  await chooseView(page, 'Retail Sector');
   await page.getByRole('heading', {name: 'Retail Intelligence', exact: true}).waitFor();
   board.responses['data/official_updates.json'] = 404;
-  await page.getByRole('link', {name: 'AI Intelligence', exact: true}).click();
+  await chooseView(page, 'AI Intelligence');
   await page.reload();
   await page.getByText('Headline coverage is unavailable.', {exact: true}).waitFor();
   for (const [label, publisher, url] of [
@@ -479,7 +484,7 @@ test('sector and AI views match headlines locally and show coverage gaps', async
     ['Finance Sector', 'Operational resilience resources', 'https://www.fca.org.uk/firms/operational-resilience'],
     ['Healthcare Sector', 'Cyber alerts and incident support', 'https://digital.nhs.uk/cyber-and-data-security/incidents-and-alerts']
   ]) {
-    await page.getByRole('link', {name: label, exact: true}).click();
+    await chooseView(page, label);
     await page.getByText('Headline coverage is unavailable.', {exact: true}).waitFor();
     assert.equal(await page.getByRole('link', {name: publisher, exact: true}).getAttribute('href'), url);
   }
@@ -497,7 +502,7 @@ test('Disclosure Watch groups original notices and limits sector views to review
   await page.getByRole('heading', {name: 'Reviewed disclosures'}).waitFor();
   const synnovis = page.getByRole('heading', {name: 'Synnovis pathology services incident'});
   assert.equal(await synnovis.locator('..').getByRole('link', {name: 'NHS England'}).count(), 2);
-  await page.getByRole('link', {name: 'Legal Sector', exact: true}).click();
+  await chooseView(page, 'Legal Sector');
   await page.getByRole('heading', {name: 'Legal Sector', exact: true}).waitFor();
   await page.getByRole('heading', {name: 'Legal Aid Agency cyber incident', exact: true}).waitFor();
   assert.equal(await synnovis.count(), 0);
@@ -578,17 +583,17 @@ test('Executive compares new records while open, marks them seen and shows real 
   responses['data/threats.json'] = [executiveKev('10021', '2026-11-27T12:50:00+00:00')];
   dataset.records[2].timeline.push({date: '2026-11-27', kind: 'update', publisher: 'Cleverbridge',
     url: 'https://grow.cleverbridge.com/incident-update', summary: 'Follow-up fixture.'});
-  await page.getByRole('link', {name: 'Service Health & Exports'}).click();
+  await chooseView(page, 'Service Health & Exports');
   await page.getByText('Last successful Pages deployment served', {exact: true}).waitFor();
   await page.getByText(/different snapshots/).waitFor();
   await page.getByRole('button', {name: 'Reload published data'}).click();
-  await page.getByRole('link', {name: 'Executive Overview'}).click();
+  await chooseView(page, 'Executive Overview');
   await page.getByRole('link', {name: /10021/}).first().waitFor();
   await page.getByRole('link', {name: /Published source fixture/}).waitFor();
   await page.getByText(/Follow-up · 27 Nov 2026/).waitFor();
   await page.getByRole('button', {name: 'Mark as seen'}).click();
   assert.equal(await page.getByText(/No additions in the available window/).count(), 3);
-  await page.getByRole('link', {name: 'Intelligence Briefings'}).click();
+  await chooseView(page, 'Intelligence Briefings');
   await page.getByText(/Source-linked briefing/).waitFor();
   await page.getByRole('link', {name: /10021/}).waitFor();
   board.assertQuiet();

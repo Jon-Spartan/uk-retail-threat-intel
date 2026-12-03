@@ -106,8 +106,13 @@ try {
       nodes.length > 0 && nodes.every(node => node.textContent === 'Critical')), true)
     assert.equal(await severity.evaluate(node => node === document.activeElement), true)
   }
-  await desktop.getByRole('button', {name: 'Collapse sidebar'}).click()
-  assert.equal(await desktop.getByRole('button', {name: 'Expand sidebar'}).getAttribute('aria-expanded'), 'false')
+  const menuButton = desktop.getByRole('button', {name: 'More navigation'})
+  await menuButton.click()
+  const menu = desktop.getByRole('dialog', {name: 'More views'})
+  await menu.getByRole('link', {name: 'My Stack', exact: true}).waitFor()
+  await desktop.keyboard.press('Escape')
+  await menu.waitFor({state: 'hidden'})
+  assert.equal(await menuButton.evaluate(node => node === document.activeElement), true)
   const opener = desktop.getByRole('button', {name: 'Search intelligence'})
   const before = requests.length
   await opener.click()
@@ -139,7 +144,7 @@ try {
 
   const phone = await pageAt(320, 800)
   await phone.goto(url + '#/overview', {waitUntil: 'networkidle'})
-  const nav = phone.getByRole('button', {name: 'Open navigation'})
+  const nav = phone.getByRole('button', {name: 'More navigation'})
   await nav.click()
   await phone.getByRole('dialog').getByRole('link', {name: 'Intelligence Feed'}).click()
   await phone.getByRole('heading', {name: 'Intelligence Feed', exact: true}).waitFor()
