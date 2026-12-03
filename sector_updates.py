@@ -15,7 +15,7 @@ PUBLISHERS = {
     "ncsc": "UK NCSC", "cisa": "US CISA", "cert_eu_advisories": "CERT-EU advisories",
     "cert_eu_briefs": "CERT-EU cyber briefs", "nhs_cyber": "NHS England",
     "moj_cyber": "Ministry of Justice", "treasury_cyber": "HM Treasury",
-    "sans": "SANS Internet Storm Center",
+    "sans": "SANS Internet Storm Center", "dsit_cyber": "Department for Science Innovation and Technology",
 }
 FUNCTIONS = {
     "ecommerce": r"\be[ -]?commerce\b|\bonline shop(?:ping|s)?\b|\bcheckout\b",

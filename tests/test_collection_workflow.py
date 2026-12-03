@@ -125,6 +125,16 @@ class CollectionWorkflowTests(unittest.TestCase):
                 validate_release_data(data)
             publisher_feed.assert_not_called()
 
+    def test_kev_uses_the_official_mirror_when_primary_is_unavailable(self):
+        from feed_transport import FeedError
+
+        with patch.object(pipeline, "download_json", side_effect=[
+            FeedError("Access denied"), {"vulnerabilities": []},
+        ]) as download:
+            self.assertEqual(pipeline.download_kev_catalogue(), [])
+        self.assertEqual([call.args[0] for call in download.call_args_list],
+                         [pipeline.CISA_KEV_URL, pipeline.CISA_KEV_MIRROR])
+
     def test_kev_uses_valid_dated_entries_and_keeps_historical_membership(self):
         now = datetime(2026, 11, 25, 12, tzinfo=timezone.utc)
         expected = kev_article_url(CVE)

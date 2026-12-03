@@ -39,6 +39,10 @@ SOURCES.update({
     "moj_cyber": ("www.gov.uk", GOV_NEWS + "ministry-of-justice", GOV_ARTICLE),
     "treasury_cyber": ("www.gov.uk", GOV_NEWS + "hm-treasury", GOV_ARTICLE),
 })
+DEPARTMENTAL_SOURCES = {key for key, (_, feed, _) in SOURCES.items() if feed.startswith(GOV_NEWS)}
+PREVIOUS_WITH_DEPARTMENTS = frozenset(SOURCES)
+SOURCES["dsit_cyber"] = ("www.gov.uk", GOV_NEWS + "department-for-science-innovation-and-technology", GOV_ARTICLE)
+DEPARTMENTAL_SOURCES.add("dsit_cyber")
 GOV_CYBER = re.compile(
     r"\b(?:cyber(?:security|crime|attack| resilience)?|ransomware|phishing|data breach(?:es)?|operational resilience)\b",
     re.IGNORECASE,
@@ -74,7 +78,7 @@ def validate_updates(document, *, restoring=False):
     checked = utc_time(document["checked_at"])
     states, stories = document["sources"], document["stories"]
     if (not checked or not isinstance(states, dict)
-            or (states.keys() != SOURCES.keys() and states.keys() != LEGACY_SOURCES
+            or (states.keys() != SOURCES.keys() and states.keys() != LEGACY_SOURCES and states.keys() != PREVIOUS_WITH_DEPARTMENTS
                 and not (restoring and states.keys() == PREVIOUS_SOURCES))
             or any(state not in ("current", "unavailable") for state in states.values())
             or not isinstance(stories, list) or len(stories) > len(states) * PER_SOURCE_LIMIT):
@@ -137,7 +141,7 @@ def parse_stories(source, body, checked, observation=None):
         if (not url or not valid_title(title)
                 or (source == "cisa" and KEV_ANNOUNCEMENT.search(title))):
             continue
-        if source in {"moj_cyber", "treasury_cyber"}:
+        if source in DEPARTMENTAL_SOURCES:
             summary = re.sub(r"<[^>]*>", " ", unescape(entry.get("summary", "")[:4000]))
             if not GOV_CYBER.search(f"{title} {summary}"):
                 continue
@@ -185,7 +189,7 @@ def refresh_updates(path, checked=None):
 
     # Departmental feeds can cite the same GOV.UK page. Keep one canonical record.
     unique = {}
-    for story in stories:
+    for story in sorted(stories, key=lambda item: states[item["source"]] != "current"):
         if story["id"] in unique and states[story["source"]] == "current":
             observations[story["source"]]["accepted"] -= 1
             observations[story["source"]]["deduplicated"] += 1

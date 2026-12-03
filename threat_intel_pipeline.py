@@ -41,6 +41,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 FEEDS = ()
 
 CISA_KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+CISA_KEV_MIRROR = "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json"
 PROJECT_URL = "https://github.com/Jon-Spartan/uk-retail-threat-intel"
 INTELLIGENCE_STATUS = Path("data/intelligence_status.json")
 REPORT_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "uk-retail-threat-intel:source-reports:v1")
@@ -141,11 +142,20 @@ def clean_feed_text(raw_text):
     text = html.unescape(text)
     return re.sub(r"\s+", " ", text).strip()
 
+def download_kev_catalogue():
+    for endpoint in (CISA_KEV_URL, CISA_KEV_MIRROR):
+        try:
+            records = download_json(endpoint, headers=SCRAPE_HEADERS, retry=True)["vulnerabilities"]
+            if isinstance(records, list):
+                return records
+        except (ValueError, TypeError, KeyError, requests.exceptions.RequestException):
+            continue
+    raise FeedError("CISA catalogue and official mirror are unavailable.")
+
+
 def fetch_cisa_kev_alerts(cutoff_date, seen_urls, assessed_at, observation=None):
     try:
-        vulnerabilities = download_json(CISA_KEV_URL, headers=SCRAPE_HEADERS, retry=True)["vulnerabilities"]
-        if not isinstance(vulnerabilities, list):
-            return [], None
+        vulnerabilities = download_kev_catalogue()
         catalogue = set()
         newest = None
         duplicates = 0

@@ -77,7 +77,7 @@ export type Snapshot = {
 export const hostedPreview = import.meta.env.MODE === 'hosted'
 const officialPublishers = {ncsc: 'UK NCSC', cisa: 'US CISA', cert_eu_advisories: 'CERT-EU advisories',
   cert_eu_briefs: 'CERT-EU cyber briefs', nhs_cyber: 'NHS England', moj_cyber: 'Ministry of Justice · GOV.UK',
-  treasury_cyber: 'HM Treasury · GOV.UK'}
+  treasury_cyber: 'HM Treasury · GOV.UK', dsit_cyber: 'Department for Science, Innovation and Technology · GOV.UK'}
 const press = {register: 'The Register', record: 'The Record', bleeping: 'BleepingComputer', neowin: 'Neowin',
   securityweek: 'SecurityWeek', sans: 'SANS Internet Storm Center'}
 const publishers: Record<string, string> = {...officialPublishers, ...press}
