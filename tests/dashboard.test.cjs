@@ -134,6 +134,7 @@ test('Retail Signal is the home page and preserves evidence, local follow-ups an
     'data/daily_briefing.json': {schema_version: 3, period: 'daily', generated_at: stamp,
       selection: {facts: ['S01']}, decisions: {S01: {status: 'new', remediation: null}},
       sources: [{id: 'S01', title: kev.title, publisher: kev.source, url: kev.url, kev_cve: 'CVE-2026-10001'}]},
+    'data/daily_summary.md': 404,
     'data/weekly_briefing.json': 404,
   }, {pathSuffix: '', legacy: false});
   const {page} = board;
