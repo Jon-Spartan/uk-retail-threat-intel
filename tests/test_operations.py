@@ -3,7 +3,7 @@ import subprocess
 import sys
 import unittest
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -39,16 +39,18 @@ class OperationalTests(unittest.TestCase):
 
         for before, after in (("2026-01-05T07:14", "2026-01-05T11:03"),
                               ("2026-07-06T06:14", "2026-07-06T06:15")):
-            self.assertFalse(due_briefing("daily", {}, when(before)))
+            self.assertFalse(due_briefing("daily", {"daily": {"generated_at":
+                (when(before) - timedelta(hours=2)).isoformat()}}, when(before)))
             self.assertTrue(due_briefing("daily", {}, when(after)))
-            self.assertFalse(due_briefing("daily", {"daily": {"checked_at": when(after).isoformat()}}, when(after)))
-        self.assertFalse(due_briefing("daily", {}, when("2026-07-04T10:00")))
-        self.assertFalse(due_briefing("weekly", {}, when("2026-07-03T14:59")))
+            self.assertFalse(due_briefing("daily", {"daily": {"generated_at": when(after).isoformat()}}, when(after)))
+        self.assertTrue(due_briefing("daily", {}, when("2026-07-04T10:00")))
+        self.assertFalse(due_briefing("weekly", {"weekly": {"generated_at": "2026-06-26T17:00+00:00"}},
+                                      when("2026-07-03T14:59")))
         self.assertTrue(due_briefing("weekly", {}, when("2026-07-03T15:00")))
         saturday = when("2026-07-04T12:00")
         self.assertTrue(due_briefing("weekly", {}, saturday))
-        self.assertFalse(due_briefing("weekly", {"weekly": {"checked_at": "2026-07-03T17:00+00:00"}}, saturday))
-        self.assertFalse(due_briefing("weekly", {}, when("2026-07-06T08:00")))
+        self.assertFalse(due_briefing("weekly", {"weekly": {"generated_at": "2026-07-03T17:00+00:00"}}, saturday))
+        self.assertTrue(due_briefing("weekly", {}, when("2026-07-06T08:00")))
 
     def test_collection_lock_rejects_an_overlapping_process_and_releases(self):
         with TemporaryDirectory() as temp:

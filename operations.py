@@ -106,12 +106,10 @@ def brief_slot(period, when):
     local = when.astimezone(ZoneInfo(LONDON))
     day = local.date()
     if period == "daily":
-        if local.weekday() >= 5 or local.time() < time(7, 15):
-            return None
-        return day.isoformat()
+        return (day - timedelta(days=local.time() < time(7, 15))).isoformat()
     since_friday = (local.weekday() - 4) % 7
-    if since_friday > 2 or (since_friday == 0 and local.time() < time(16)):
-        return None
+    if since_friday == 0 and local.time() < time(16):
+        since_friday = 7
     return (day - timedelta(days=since_friday)).isoformat()
 
 
@@ -133,8 +131,8 @@ def due_briefing(period, status, now):
     slot = brief_slot(period, now)
     if slot is None:
         return False
-    checked = utc_time(status.get(period, {}).get("checked_at"))
-    return not checked or notification_slot(period, checked) != slot
+    checked = utc_time(status.get(period, {}).get("generated_at"))
+    return not checked or brief_slot(period, checked) != slot
 
 
 @contextmanager

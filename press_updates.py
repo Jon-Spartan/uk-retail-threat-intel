@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from briefings import parse_json, utc_time
 from official_updates import valid_title
+from headline_health import observe, validate_observation
 from operations import atomic_write, record_id
 from public_urls import validated_http_url
 
@@ -67,14 +68,17 @@ def valid_research(title):
 
 def validate_press(document, editorial=None, *, restoring=False):
     if editorial is None:
-        editorial = load_editorial()
-    if not isinstance(document, dict) or set(document) != {"checked_at", "research", "stories"}:
+        editorial = {} if isinstance(document, dict) and "observation" in document else load_editorial()
+    if not isinstance(document, dict) or set(document) not in ({"checked_at", "research", "stories"},
+            {"checked_at", "research", "stories", "observation"}):
         raise ValueError("Invalid press updates document.")
     checked = utc_time(document["checked_at"])
     stories = document["stories"]
     if (not checked or document["research"] not in ("current", "unavailable")
             or not isinstance(stories, list) or len(stories) > 2 * LIMIT):
         raise ValueError("Invalid press updates coverage.")
+    if "observation" in document:
+        validate_observation(document["observation"], checked, document["research"] == "current")
     seen = set()
     counts = {"research": 0, "editorial": 0}
     for story in stories:
@@ -97,6 +101,8 @@ def validate_press(document, editorial=None, *, restoring=False):
                     or not valid_research(story["title"])):
                 raise ValueError("Invalid research story.")
             continue
+        if "observation" in document:
+            raise ValueError("Unexpected editorial item in automated research output.")
         counts["editorial"] += 1
         approved = editorial.get(story["id"])
         if story["heading_kind"] not in ("project", "ai-assisted") or not https_path(story["evidence_url"]):
@@ -112,28 +118,37 @@ def story_order(story):
     return story["date"], story["id"]
 
 
-def research_stories(body, checked):
+def research_stories(body, checked, observation=None):
     import feedparser
 
     parsed = feedparser.parse(body)
     if parsed.bozo or not parsed.version:
         raise ValueError("Unusable research feed.")
     stories = {}
+    newest = None
+    duplicates = 0
     for item in parsed.entries:
         date_value = dict(item).get("published_parsed")
+        published = datetime(*date_value[:6], tzinfo=timezone.utc) if date_value else None
+        if published and published <= checked and (newest is None or published > newest):
+            newest = published
         url = https_path(item.get("link"))
         title = " ".join(item.get("title", "").split())
         if not url or url.netloc != "isc.sans.edu" or not date_value or not valid_research(title):
             continue
         path = re.fullmatch(r"/diary/(?:rss/)?([0-9]+)", url.path)
-        published = datetime(*date_value[:6], tzinfo=timezone.utc)
         if path and checked - RECENT <= published <= checked:
             canonical = f"https://isc.sans.edu/diary/{path[1]}"
             identifier = record_id(canonical)
+            duplicates += identifier in stories
             stories[identifier] = {"id": identifier, "source": "sans", "title": title, "url": canonical,
                                    "date": published.date().isoformat(), "evidence_url": None,
                                    "heading_kind": "publisher"}
-    return sorted(stories.values(), key=story_order, reverse=True)[:LIMIT]
+    selected = sorted(stories.values(), key=story_order, reverse=True)[:LIMIT]
+    if observation is not None:
+        observation.update(observe({}, checked, received=len(parsed.entries), accepted=len(selected),
+                                   duplicates=duplicates, newest=newest))
+    return selected
 
 
 def choose_headings(options):
@@ -175,23 +190,27 @@ def choose_headings(options):
         return {}
 
 
-def refresh_press(path, checked=None):
+def refresh_press(path, checked=None, *, automated=False):
     from requests import RequestException
 
     from feed_transport import download_source
 
     checked = checked or datetime.now(timezone.utc).replace(microsecond=0)
-    editorial = load_editorial()
+    editorial = {} if automated else load_editorial()
     previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
     prior = {}
     if previous:
         validate_press(previous, editorial, restoring=True)
         prior = {item["id"]: item for item in previous["stories"]}
+    observation = {}
     try:
-        research = research_stories(download_source(SANS_FEED), checked)
+        payload = download_source(SANS_FEED, retry=True) if automated else download_source(SANS_FEED)
+        research = research_stories(payload, checked, observation if automated else None)
         state = "current"
     except (RequestException, ValueError, OverflowError):
         state = "unavailable"
+        observation = observe((previous or {}).get("observation", {}), checked,
+                              reason="Feed request or parsing failed")
         research = [item for item in prior.values() if item["source"] == "sans"
                     and checked.date() - RECENT <= date.fromisoformat(item["date"]) <= checked.date()]
         print("SANS headline feed unavailable.")
@@ -216,9 +235,11 @@ def refresh_press(path, checked=None):
         stories.append({"id": identifier, **fields})
     document = {"checked_at": checked.isoformat(), "research": state,
                 "stories": sorted(stories, key=story_order, reverse=True)}
+    if automated:
+        document["observation"] = observation
     validate_press(document, editorial)
     atomic_write(path, json.dumps(document, ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":
-    refresh_press(Path("data") / FILENAME)
+    refresh_press(Path("data") / FILENAME, automated=True)

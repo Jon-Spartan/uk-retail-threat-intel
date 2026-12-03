@@ -6,7 +6,7 @@ This independent dashboard collects and presents public cyber threat intelligenc
 
 1. The Python collector reads the CISA KEV catalogue. It limits response size and redirect destinations, normalises article URLs, assigns stable IDs and tracks source health.
 2. Classification adds evidence from the CVE List and FIRST EPSS when available. The pipeline writes JSON, RSS and a STIX 2.1 bundle of source reports and their URL references.
-3. If configured, Gemini selects eligible evidence for daily and weekly briefings. The local verifier checks the selection and its citations. Local templates render the resulting Markdown and label AI-assisted analysis.
+3. If configured, Gemini selects eligible evidence for daily and weekly briefings. The local verifier checks the selection and its citations. Local templates render the Markdown. A missing key, rejected response or unavailable service uses a deterministic, source-linked selection.
 4. GitHub Actions serialises collection runs, scans the candidate for secrets, validates the dataset and assembles an allowlisted site artifact. A separate, gated job publishes the site to Pages. The browser uses local assets and fetches published data from the same origin.
 5. Optional local notifications use a private SQLite delivery queue outside the checkout. The public data and notification state are separate.
 
@@ -25,11 +25,11 @@ python -m http.server --bind 127.0.0.1 --directory public-site 8000
 
 Open [the local preview](http://127.0.0.1:8000/). The checked-in feed starts empty. The dashboard displays an uncollected snapshot until the first successful run. Use a fresh destination directory when staging again.
 
-The collector command `python threat_intel_pipeline.py` fetches public sources and updates `data/`. Run it from the repository root. Add `--flash` for collection without a new briefing, `--briefing` to request a daily briefing outside its normal slot, or `--weekly` to request a weekly briefing. With no flags, daily briefing slots start at 07:15 on weekdays and weekly slots run from Friday at 16:00 through Sunday, London time. GitHub Actions attempts collection every 15 minutes. The first usable run in an active slot can catch up after a missed trigger.
+The collector command `python threat_intel_pipeline.py` fetches public sources and updates `data/`. Run it from the repository root. Add `--flash` for collection without a new briefing, `--briefing` to request a daily briefing outside its normal slot, or `--weekly` to request a weekly briefing. With no flags, daily briefing slots start every day at 07:15 and weekly slots start Friday at 16:00, London time. A delayed run can publish the most recent missed slot. GitHub Actions attempts collection every 15 minutes. The first usable run in an active slot can catch up after a missed trigger.
 
 ### Configuration
 
-No environment variables are required for the initial preview, tests or collection without briefings or notifications. Set optional values in the process environment. The collector does not load `.env` files. Use [the empty configuration template](.env.example) as a reference.
+No environment variables are required for the initial preview, tests or collection and deterministic briefings. Set optional values in the process environment. The collector does not load `.env` files. Use [the empty configuration template](.env.example) as a reference.
 
 | Setting | Where to set it | Purpose |
 | --- | --- | --- |
@@ -79,27 +79,12 @@ The incident count uses one stable editorial ID per event and the first report d
 
 Leave **Latest from official sources** open on a screen to see new headlines appear automatically. GitHub Actions checks UK NCSC and US CISA, along with CERT-EU’s security advisories and monthly cyber briefs, on the existing 15-minute schedule. The open page checks for published updates once a minute. Actions and Pages delays can extend that interval. The panel shows up to eight headlines per feed from the past 30 days, newest first. If a source fails, the latest eligible headlines from that source stay visible with an availability notice. The browser marks the snapshot as potentially stale after one hour or when it cannot retrieve a fresh copy.
 
-Open **Cyber news and research** for recent press links and automatically collected SANS Internet Storm Center diary headlines. The same schedule and browser refresh apply. Editors add press links to `editorial/press-links.json` with a dated primary disclosure and two independently written, fact-checked heading options. Gemini may choose an option for a new story. Publication accepts only the reviewed headings, and uses the first option if AI selection is unavailable. The press websites and their wording are outside the collector and AI input. The panel shows up to six press links and six research headlines from the past 30 days.
+**Cyber news and research** collects SANS Internet Storm Center diary headlines. Official news and research coverage also comes from UK NCSC and CERT-EU. The workflow publishes eligible titles, dates and original links. It uses the existing press citations only as historical references.
 
-Run `python -m press_updates` to collect the SANS headline feed and stage the reviewed press links in `data/press_updates.json`. This command uses the existing locked dependencies and, optionally, the `GEMINI_API_KEY` GitHub Actions secret or local environment variable. For previously published fallback headings, collection retries AI selection on the first run of a new UTC day.
+Run `python -m official_updates`, `python -m press_updates`, and `python -m sector_updates` from the repository root before running the main collector. The retail classifier matches retail, e-commerce, payments, logistics and supply-chain terms in cyber headlines. It prioritises explicit UK references and labels matches as monitoring leads. The existing dated retail archive remains accessible.
 
-Run `python -m official_updates` from the repository root to collect headlines locally using the existing locked Python dependencies. The module writes optional `data/official_updates.json`, which passes through the same publication validation as the KEV dataset. Headline metadata stays separate from KEV results, alerts, exports and AI briefing inputs.
+**Service Health & Exports** distinguishes the last attempt, last successful vulnerability collection, last newly observed item and Pages response timestamp. The Pages deployment time shown in the dashboard comes from the served status file’s HTTP Last-Modified header. Per-source counts describe the latest check. A successful empty result has zero accepted records. Failed checks keep eligible records from the previous validated dataset until the relevant retention window expires. **Reload published data** requests fresh browser responses from Pages.
 
-### Google Chat flash alerts
-
-Create an incoming webhook in the chosen Google Chat space. Store the copied URL directly in the repository's Actions secret `GOOGLE_CHAT_WEBHOOK_URL`. Set the repository Actions variable `ENABLE_GOOGLE_CHAT_FLASH_ALERTS` to `true` and run the intelligence workflow on the default branch or wait for the next scheduled run. [Google Chat webhook setup](https://developers.google.com/workspace/chat/quickstart/webhooks)
-
-The default-branch notification job runs after publication validation. It considers CISA KEV additions listed in the last two days and first observed by the collector in the last two hours. Critical severity or a sector priority of at least 50 makes a KEV a red alert. Other recent additions are labelled new KEVs. Old or retained entries are skipped. Messages link to the official source and do not require Gemini.
-
-Before a KEV listing, editors can add a critical advisory to `editorial/urgent-vulnerabilities.json`. Verify the public CVE and the score of 9.0–10.0 in the primary advisory. Set the fields `cve`, `product`, `cvss`, `advisory_url`, `reviewed_at` (UTC), and `exploitation` (`confirmed` only when supported by the cited advisory, otherwise `unconfirmed`). The review qualifies for two hours after `reviewed_at`. A later KEV listing can produce a separate confirmation.
-
-Hosted delivery uses a stable Google Chat message ID per CVE and alert type. Later eligible runs can retry a failed or unconfirmed send with the same ID. Chat handles message identity in the space. No delivery history belongs in the Pages artifact. Failed notification jobs appear in Actions and do not block Pages deployment. Verify receipt and duplicate handling in the intended space before relying on alerts for operational coverage. [Google Chat message IDs](https://developers.google.com/workspace/chat/api/reference/rest/v1/spaces.messages/create)
-
-**Start here** shows up to three recent records with verified evidence and a source link. It puts structured My Stack matches first, then items first observed by the platform since this browser’s last successful visit, then the existing sector priority score. The shortlist is unavailable when collection data is stale or cannot be verified. Its visit timestamp stays in the browser.
-
-**My Stack** checks vendor and product names declared by CISA KEV or the primary CVE record. Use a vertical bar to save aliases in a single preference. Existing terms can still match report text as topic matches. Verify affected versions and fixes in the vendor advisory.
-
-**Weekly roundup** is a dated, manually maintained selection of key developments. Editorial updates cite the change or clarify when a disclosure was last checked. Neither requires Gemini or adds an entry to the automated feed.
 
 ## Privacy and security
 
@@ -138,8 +123,8 @@ After explicit publication approval, push only the clean release branch to the i
 
 1. Put the reviewed changes on the default branch and allow GitHub Actions to run. Keep `ENABLE_PAGES_PUBLICATION` unset for the first hosted collection and validation check.
 2. Under **Settings → Pages**, choose **GitHub Actions** as the publishing source. Restrict the `github-pages` environment to the default branch and apply the repository's deployment protections.
-3. Set `DASHBOARD_URL` to the approved Pages URL under **Settings → Secrets and variables → Actions → Variables**. Add `GEMINI_API_KEY` as an Actions secret only if enabling briefings.
-4. Confirm a manually dispatched default-branch run produces the `validated-intelligence` artifact and inspect its collection status and contents. After release approval, set `ENABLE_PAGES_PUBLICATION` to `true` and use a subsequent scheduled or manual run to deploy the validated artifact. Verify that the Pages URL loads the dashboard and shows the expected collection state.
+3. Set `DASHBOARD_URL` to the approved Pages URL under **Settings → Secrets and variables → Actions → Variables**. Add the optional `GEMINI_API_KEY` secret to enable Gemini evidence selection. Set the optional `GEMINI_MODEL` variable to a model available on that account which supports structured output. Briefings also run with both settings unset.
+4. Confirm a manually dispatched default-branch run produces the `validated-intelligence` artifact and inspect its collection status and contents. After release approval, set `ENABLE_PAGES_PUBLICATION` to `true` and use a subsequent scheduled or manual run to deploy the validated artifact. The workflow compares every validated data file with the cache-busted Pages response after deployment. Check the Health page for the source outcomes and deployment timestamp.
 
 Unsetting the publication variable stops future workflow deployments. The previously deployed site can remain accessible until it is unpublished in Pages settings. [GitHub Pages custom workflow guide](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 

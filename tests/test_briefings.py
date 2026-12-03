@@ -112,14 +112,15 @@ class BriefingTests(unittest.TestCase):
             with self.subTest(result=result), self.assertLogs(level="WARNING") as logs:
                 text = result if isinstance(result, str) else json.dumps(result)
                 (document, state), _ = self.run_model(text, (ARTICLE, second))
-                self.assertIsNone(document)
-                self.assertEqual(state, "failed")
-                self.assertIn("failed evidence validation", logs.output[-1])
+                self.assertEqual(document["method"], "deterministic")
+                self.assertEqual(state, "available")
+                self.assertIn("Using deterministic selection", logs.output[-1])
+                self.assertNotIn("Unsupported attribution", render_summary(document))
 
     def test_sdk_failure_is_sanitized(self):
         with self.assertLogs(level="WARNING") as logs:
             (document, state), calls = self.run_model("", status=503)
-        self.assertEqual((document, state), (None, "failed"))
+        self.assertEqual((document["method"], state), ("deterministic", "available"))
         self.assertEqual(len(calls), 1)
         self.assertNotIn("private-response-marker", " ".join(logs.output))
 
@@ -127,7 +128,7 @@ class BriefingTests(unittest.TestCase):
         tool_part = {"functionCall": {"name": "offline_fixture", "args": {}}}
         with self.assertLogs(level="WARNING"):
             (document, state), calls = self.run_model(json.dumps(SELECTION), extra_part=tool_part)
-        self.assertEqual((document, state), (None, "failed"))
+        self.assertEqual((document["method"], state), ("deterministic", "available"))
         self.assertNotIn("tools", calls[0])
 
 

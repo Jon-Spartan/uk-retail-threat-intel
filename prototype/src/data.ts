@@ -1,9 +1,12 @@
+export type Observation = {retrieved: number; accepted: number; rejected: number; deduplicated: number
+  newest: string | null; reason: string | null; last_success_at: string | null}
 export type Collection = {
   state: string
   checked_at?: string | null
   data_updated_at: string | null
   last_success_at: string | null
-  feeds?: { name: string; state: string }[]
+  last_new_at?: string | null
+  feeds?: { name: string; state: string; checked_at?: string; observation?: Observation }[]
 }
 
 export type AffectedVersion = {vendor: string; product: string; from: string; before?: string; through?: string}
@@ -49,7 +52,7 @@ export type RetailRecord = {
   exposure: string | null; lesson: string; timeline: Evidence[]; seasonal?: boolean
 }
 
-export type RetailRegister = {version: number; reviewed_on: string; records: RetailRecord[]}
+export type RetailRegister = {version: number; reviewed_on: string; records: RetailRecord[]; checked_at?: string; coverage?: string; automatedCount?: number}
 export type Story = {id: string; source: string; sourceKey?: string; title: string; url: string; date: string; evidence?: string;
   kind: 'Official' | 'Press' | 'Research' | 'Cyber watch'; summary?: string; lesson?: string}
 export type Period = 'daily' | 'weekly'
@@ -65,8 +68,9 @@ export type Snapshot = {
   storyCoverage: string
   history: HistoryDay[] | null
   browserCheckedAt: string
-  siteStatus: {prepared_at: string; data_updated_at: string | null} | null
-  headlineChecks: {key?: string; name: string; checkedAt: string | null; coverage: string}[]
+  siteStatus: {prepared_at: string; data_updated_at: string | null; served_at: string | null} | null
+  lastNewAt: string | null
+  headlineChecks: {key?: string; name: string; checkedAt: string | null; coverage: string; observation?: Observation}[]
   retail: RetailRegister | null
 }
 
@@ -84,7 +88,7 @@ export const publicLabels: Record<string, string> = {uk_direct: 'Direct UK retai
 const paths = {
   threats: 'data/threats.json', status: 'data/intelligence_status.json', official: 'data/official_updates.json',
   press: 'data/press_updates.json', retail: 'assets/retail-intelligence.json', flash: 'data/flash_alert.json',
-  history: 'data/intelligence_history.json', publication: 'site_status.json'
+  sector: 'data/sector_updates.json', history: 'data/intelligence_history.json', publication: 'site_status.json'
 } as const
 
 export function object(value: unknown): value is Record<string, unknown> {
@@ -135,9 +139,11 @@ function readStories(value: unknown, kind: 'Official' | 'Press'): Story[] {
 async function read(name: keyof typeof paths): Promise<unknown> {
   try {
     const url = new URL(paths[name], document.baseURI)
-    if (hostedPreview && name !== 'retail') url.searchParams.set('check', String(Date.now()))
-    const response = await fetch(url, {signal: AbortSignal.timeout(6000)})
-    return response.ok ? await response.json() : null
+    if (name !== 'retail') url.searchParams.set('check', String(Date.now()))
+    const response = await fetch(url, {cache: 'no-store', signal: AbortSignal.timeout(6000)})
+    if (!response.ok) return null
+    const value: unknown = await response.json()
+    return name === 'publication' && object(value) ? {...value, served_at: timestamp(response.headers.get('Last-Modified'))} : value
   } catch { return null }
 }
 
@@ -165,9 +171,42 @@ function readHistory(value: unknown): HistoryDay[] | null {
   return days as HistoryDay[]
 }
 
+function observation(value: unknown): Observation | undefined {
+  if (!object(value)) return undefined
+  const {retrieved, accepted, rejected, deduplicated} = value
+  if (typeof retrieved !== 'number' || typeof accepted !== 'number' ||
+      typeof rejected !== 'number' || typeof deduplicated !== 'number') return undefined
+  return {retrieved, accepted, rejected, deduplicated, newest: timestamp(value.newest),
+    last_success_at: timestamp(value.last_success_at), reason: typeof value.reason === 'string' ? value.reason : null}
+}
+
+function addRetailLeads(register: unknown, sector: unknown, coverage: string): RetailRegister | null {
+  const archive = validateRetail(register) ? register : null
+  if (!object(sector) || !Array.isArray(sector.records) || typeof sector.checked_at !== 'string' ||
+      !timestamp(sector.checked_at)) return archive
+  const known = new Set(archive?.records.flatMap(record => record.timeline.map(entry => entry.url)))
+  const leads = sector.records.flatMap((row: unknown): RetailRecord[] => {
+    if (!object(row) || typeof row.id !== 'string' || typeof row.title !== 'string' ||
+        typeof row.publisher !== 'string' || typeof row.date !== 'string' || !timestamp(row.date) ||
+        !Array.isArray(row.functions) || !row.functions.every((key: unknown) => typeof key === 'string')) return []
+    const url = safeUrl(row.url)
+    if (!url || known.has(url)) return []
+    known.add(url)
+    return [{id: row.id, title: row.title, kind: 'development', organisation: 'Unknown', geography: null,
+      status: 'reported', confidence: 'attributed', relevance: 'sector', functions: row.functions,
+      initial_access: null, impact: null, exposure: null,
+      lesson: 'Read the source and check applicability to your retail operations.',
+      timeline: [{date: row.date, kind: 'report', publisher: row.publisher, url,
+        summary: row.uk_context ? 'The source headline mentions UK and retail-sector topics.' :
+          'The source headline matches retail-sector security topics.'}]}]
+  })
+  return {version: 1, reviewed_on: archive?.reviewed_on || '', checked_at: sector.checked_at, coverage,
+    automatedCount: leads.length, records: [...leads, ...(archive?.records || [])]}
+}
+
 export async function loadSnapshot(): Promise<Snapshot> {
-  const [threats, status, official, press, retail, alert, history, publication] = await Promise.all(
-    [read('threats'), read('status'), read('official'), read('press'), read('retail'), read('flash'), read('history'), read('publication')])
+  const [threats, status, official, press, retail, alert, history, publication, sector] = await Promise.all(
+    [read('threats'), read('status'), read('official'), read('press'), read('retail'), read('flash'), read('history'), read('publication'), read('sector')])
   const collection = object(status) && object(status.collection) && typeof status.collection.state === 'string' &&
     (status.collection.data_updated_at === null || typeof status.collection.data_updated_at === 'string') ? status.collection as Collection : null
   const headlineCoverage = [official, press].filter(object)
@@ -184,16 +223,22 @@ export async function loadSnapshot(): Promise<Snapshot> {
   const headlineChecks = [
     ...Object.entries(officialPublishers).map(([key, name]) =>
       ({key, name, checkedAt: object(official) ? timestamp(official.checked_at) : null,
+        observation: observation(object(official) && object(official.observations) ? official.observations[key] : null),
         coverage: object(official) && object(official.sources) && official.sources[key] === 'current' ? 'Checked' : 'Unavailable'})),
-    {name: 'Cyber news and research', checkedAt: object(press) ? timestamp(press.checked_at) : null,
+    {name: 'SANS Internet Storm Center', observation: observation(object(press) ? press.observation : null), checkedAt: object(press) ? timestamp(press.checked_at) : null,
       coverage: !object(press) ? 'Unavailable' : press.research === 'unavailable' ? 'Research incomplete' : 'Checked'}
   ]
+  const storyCoverage = headlineCoverage.length === 0 ? 'Unavailable' : outdated ? 'Stale' :
+    incomplete ? 'Incomplete' : 'Current'
+  const discovery = [timestamp(collection?.last_new_at), timestamp(object(sector) ? sector.last_new_at : null)]
+    .filter((value): value is string => !!value).sort((a, b) => Date.parse(b) - Date.parse(a))
   return {
+    lastNewAt: discovery[0] || null,
     threats: records,
     collection,
     history: readHistory(history),
     browserCheckedAt: new Date().toISOString(),
-    siteStatus: preparedAt ? {prepared_at: preparedAt, data_updated_at: object(publication) ? timestamp(publication.data_updated_at) : null} : null,
+    siteStatus: preparedAt ? {prepared_at: preparedAt, served_at: object(publication) ? timestamp(publication.served_at) : null, data_updated_at: object(publication) ? timestamp(publication.data_updated_at) : null} : null,
     headlineChecks,
     briefings: {daily: briefingStatus(object(status) ? status.daily : null), weekly: briefingStatus(object(status) ? status.weekly : null)},
     flash: flagged && flashUrl ? {id: flagged.id, title: flagged.title, url: flashUrl,
@@ -202,9 +247,8 @@ export async function loadSnapshot(): Promise<Snapshot> {
       ? 'Last validated ' + showDate(status.daily.validated_at, true) : 'No validated daily briefing available',
     stories: [...readStories(official, 'Official'), ...readStories(press, 'Press')]
       .sort((left, right) => Date.parse(right.date) - Date.parse(left.date) || left.id.localeCompare(right.id)),
-    storyCoverage: headlineCoverage.length === 0 ? 'Unavailable' : outdated ? 'Stale' :
-      incomplete ? 'Incomplete' : 'Snapshot available',
-    retail: validateRetail(retail) ? retail : null
+    storyCoverage,
+    retail: addRetailLeads(retail, sector, storyCoverage)
   }
 }
 
@@ -234,6 +278,7 @@ export function lastThirty(record: RetailRecord) {
 }
 
 export function retailStale(register: RetailRegister) {
+  if (register.checked_at) return Date.now() - Date.parse(register.checked_at) > 90 * 60_000
   const age = ukToday() - Date.parse(register.reviewed_on)
   return !Number.isFinite(age) || age < 0 || age > 14 * 86400000
 }
