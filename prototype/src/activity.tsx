@@ -24,7 +24,7 @@ function entries(snapshot: Snapshot | null): Partial<Record<Group, Entry[]>> {
     }
     available.KEVs = [...byCve.values()]
   }
-  if (snapshot.storyCoverage === 'Snapshot available') {
+  if (snapshot.storyCoverage === 'Current') {
     available.Stories = snapshot.stories.map(story => ({key: story.id, title: story.title,
       detail: story.source + ' · ' + showDate(story.date), href: recordHref('feed', story.id)}))
   }
