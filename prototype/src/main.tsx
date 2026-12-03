@@ -14,7 +14,7 @@ import {Icon, State} from './ui'
 import './style.css'
 
 const views = {
-  today: {title: 'Today’s Briefing', description: 'Catch up on priority vulnerabilities, recent reporting and reviewed disclosures.', icon: 'overview', group: 'Overview'},
+  today: {title: 'UK Retail Threat Hub', description: 'Follow UK retail cyber developments, check vulnerabilities and save items for follow-up.', icon: 'overview', group: 'Overview'},
   overview: {title: 'Executive Overview', description: 'Monitor the public UK retail cyber threat landscape.', icon: 'overview', group: 'Overview'},
   feed: {title: 'Intelligence Feed', description: 'Find security reporting and verify it against the original sources.', icon: 'feed', group: 'Explore'},
   disclosures: {title: 'Disclosure Watch', description: 'Read reviewed public notices and follow-up statements.', icon: 'feed', group: 'Explore'},
@@ -68,7 +68,7 @@ function Navigation({view, onNavigate}: {view: View; onNavigate?: () => void}) {
 
 function Brand() {
   return <a className="brand" href="#/today"><span className="brand-mark"><Icon name="shield" size={20}/></span>
-    <span><strong>Cyber Threat Intelligence</strong></span></a>
+    <span><strong>UK Retail Threat Hub</strong></span></a>
 }
 
 function SearchDialog({dialog, snapshot}: {dialog: React.RefObject<HTMLDialogElement | null>; snapshot: Snapshot | null}) {
@@ -182,7 +182,7 @@ function App() {
         <Flash snapshot={snapshot}/>
         {!current.valid && <div className="notice">This route is unavailable in the prototype. Choose a view in the navigation.</div>}
         <div className="overview-surface" hidden={current.view !== 'overview'}><Executive snapshot={snapshot}/></div>
-        {current.view === 'today' && <Today snapshot={snapshot}/>}
+        {current.view === 'today' && <Today snapshot={snapshot} stack={stack}/>}
         {current.view === 'retail' && <><Retail snapshot={snapshot} selected={current.id}/><DisclosureWatch sector="retail"/></>}
         {current.view === 'disclosures' && <DisclosureWatch/>}
         {(current.view === 'legal' || current.view === 'finance' || current.view === 'healthcare' || current.view === 'ai') &&

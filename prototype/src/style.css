@@ -278,3 +278,67 @@ button:disabled { cursor: not-allowed; opacity: .65; }
   .metric-icon { left: 12px; } .page-heading { flex-wrap: wrap; }
   .topbar { gap: 7px; } .breadcrumbs strong { font-size: .8rem; }
 }
+
+.hub-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-block: 1px solid var(--border);
+  padding-block: 12px;
+}
+.hub-filters,.hub-coverage,.hub-meta,.hub-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.hub-filters { gap: 8px; }
+.hub-filters .button { min-height: 40px; }
+.hub-filters .button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface));
+}
+.hub-coverage,.hub-meta { color: var(--muted); font-size: .79rem; }
+.hub-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  grid-template-areas: "retail rail" "wider rail";
+  gap: 16px;
+  align-items: start;
+}
+.hub-column { display: grid; min-width: 0; gap: 16px; }
+.hub-retail { grid-area: retail; }
+.hub-rail { grid-area: rail; }
+.hub-wider { grid-area: wider; }
+.hub-stream li,.hub-vulnerabilities li { display: grid; align-content: start; min-width: 0; gap: 6px; }
+.hub-stream li { border-top: 1px solid var(--border); padding-block: 13px; }
+.hub-stream li:last-child { padding-bottom: 0; }
+.hub-stream-compact li { padding-block: 9px; }
+.hub-stream h3 a,.hub-vulnerabilities h3 a { color: var(--text); }
+.hub-stream h3 a:hover,.hub-vulnerabilities h3 a:hover { color: var(--accent); }
+.hub-stream p,.hub-vulnerabilities p { overflow-wrap: anywhere; }
+.hub-signal { color: var(--muted); font-weight: 650; }
+.hub-signal[data-direct="true"] { color: var(--green); }
+.hub-row-actions { justify-content: space-between; }
+.hub-row-actions .review-control { margin: 0; }
+.hub-saved { display: grid; gap: 8px; margin-bottom: 10px; }
+.hub-saved li { display: grid; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.hub-saved span { font-size: .79rem; }
+.hub-vulnerabilities {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.hub-vulnerabilities li { border: 1px solid var(--border); padding: 12px; border-radius: 8px; }
+@media (max-width: 1050px) {
+  .hub-vulnerabilities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .hub-desk,.hub-vulnerabilities { grid-template-columns: minmax(0, 1fr); }
+  .hub-desk { grid-template-areas: "retail" "rail" "wider"; }
+  .hub-desk,.hub-column { gap: 12px; }
+}

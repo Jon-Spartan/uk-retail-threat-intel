@@ -139,3 +139,7 @@ Unsetting the publication variable stops future workflow deployments. The previo
 - Use this project for defensive awareness and triage. Do not use source URLs as automated blocking rules. The dashboard is not a source of legal, compliance or incident response advice.
 - Redistribution rights vary by publisher. Review the terms and permitted use before adding a source. Shipped fonts and generated styling include their licence notices.
 - Generic webhooks can leave delivery uncertain. Held delivery attempts require private reconciliation. Hosted deployment, live provider behaviour and licensing review need separate verification before release.
+
+### Retail desk
+
+The default home page applies the UK Retail topic profile in `prototype/src/sectorProfile.ts` to the existing public reports and retail register. A topic match is a lead for review. The home page surfaces recent reviewed disclosures and retains a wider reporting view. The same source snapshots support the other sector views. Briefings and the private browser review queue supply follow-ups without adding an account or storing internal risk data in the public dataset. The vulnerability scan treats a My Stack match as a lead and links to the original evidence.

@@ -49,7 +49,7 @@ try {
   await mkdir('review', {recursive: true})
   for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 800], [390, 844]]) {
     const page = await pageAt(width, height)
-    for (const [view, title] of [['overview', 'Executive Overview'], ['retail', 'Retail Intelligence'],
+    for (const [view, title] of [['today', 'UK Retail Threat Hub'], ['overview', 'Executive Overview'], ['retail', 'Retail Intelligence'],
       ['radar', 'Vulnerability Radar'], ['feed', 'Intelligence Feed'], ['review', 'Review Queue']]) {
       await page.goto(url + '?review=' + view + '#/' + view, {waitUntil: 'networkidle'})
       await page.getByRole('heading', {name: title, exact: true}).waitFor()
@@ -64,7 +64,7 @@ try {
       if (width === 1440) await audit(page, view + ' dark')
     }
     await page.close()
-    console.log('Captured five views at', width + 'x' + height)
+    console.log('Captured six views at', width + 'x' + height)
   }
 
   const desktop = await pageAt(1440, 900)
@@ -120,7 +120,7 @@ try {
   assert.equal(desktop.url().includes('Cleverbridge'), false)
   await desktop.getByRole('button', {name: 'Switch to light theme'}).click()
   await audit(desktop, 'radar light')
-  for (const [route, title] of [['mitre', 'MITRE ATT&CK'], ['briefings', 'Intelligence Briefings'], ['stack', 'My Stack'],
+  for (const [route, title] of [['today', 'UK Retail Threat Hub'], ['mitre', 'MITRE ATT&CK'], ['briefings', 'Intelligence Briefings'], ['stack', 'My Stack'],
     ['health', 'Service Health & Exports'], ['review', 'Review Queue']]) {
     await desktop.goto(url + '#/' + route)
     await desktop.getByRole('heading', {name: title, exact: true}).waitFor()
