@@ -13,7 +13,7 @@ const base = '/uk-retail-threat-intel/';
 const allowedFiles = new Set(['index.html', 'classic.html', 'assets/dashboard.css', 'assets/dashboard.js', 'assets/executive.js', 'assets/theme.js',
   'assets/retail.js', 'assets/retail-intelligence.json',
   'assets/inter.woff2', 'assets/jetbrains-mono.woff2', 'favicon.ico',
-  'assets/index-Cv_9NMEn.css', 'fonts/inter.woff2', 'fonts/jetbrains-mono.woff2']);
+  'fonts/inter.woff2', 'fonts/jetbrains-mono.woff2']);
 const legacySource = new Map(['dashboard.css', 'dashboard.js', 'executive.js', 'theme.js', 'retail.js', 'inter.woff2',
   'jetbrains-mono.woff2'].map(name => ['assets/' + name, 'assets/' + name]));
 legacySource.set('classic.html', 'index.html');
@@ -85,7 +85,7 @@ async function dashboard(t, initialResponses, {checkCsp = false, clock = false, 
       if (typeof value === 'string') return route.fulfill({body: value, contentType: 'text/plain'});
       return route.fulfill({json: value});
     }
-    if (allowedFiles.has(file) || /^assets\/index-[A-Za-z0-9_-]+\.js$/.test(file)) {
+    if (allowedFiles.has(file) || /^assets\/index-[A-Za-z0-9_-]+\.(?:css|js)$/.test(file)) {
       if (file === 'favicon.ico') return route.fulfill({status: 404});
       const staged = legacy && legacySource.has(file) ? path.join(__dirname, '..', legacySource.get(file)) : path.join(site, file);
       if ((file === 'classic.html' || file === 'index.html') && checkCsp) {
@@ -539,7 +539,7 @@ test('Executive compares new records while open, marks them seen and shows real 
   board.assertQuiet();
 });
 
-test('Today is the home page and groups repeat reporting around primary sources', async t => {
+test('UK retail home separates broader reporting and groups repeat coverage around primary sources', async t => {
   const officialUrl = 'https://www.ncsc.gov.uk/news/example';
   const pressUrl = 'https://www.theregister.com/security/example';
   const stamp = hoursAgo(1);
@@ -548,21 +548,33 @@ test('Today is the home page and groups repeat reporting around primary sources'
     'data/threats.json': [kev, {...kev, id: 'duplicate-kev'}],
     'data/intelligence_status.json': {collection: collection('current')},
     'data/official_updates.json': {checked_at: stamp, sources: {ncsc: 'current'}, stories: [
-      {id: 'daily-official', title: 'Official daily briefing fixture', source: 'ncsc', url: officialUrl, published_at: stamp}
+      {id: 'daily-official', title: 'Official daily briefing fixture', source: 'ncsc', url: officialUrl, published_at: stamp},
+      {id: 'checkout-fixture', title: 'UK retailers told to review checkout security', source: 'ncsc',
+        url: 'https://www.ncsc.gov.uk/news/checkout-example', published_at: stamp}
     ]},
     'data/press_updates.json': {checked_at: stamp, research: 'current', stories: [
       {id: 'daily-press', title: 'Related press reporting', source: 'register', url: pressUrl, evidence_url: officialUrl, date: hoursAgo(0.5)}
     ]}
   }, {pathSuffix: '', legacy: false});
   const {page} = board;
-  await page.getByRole('heading', {name: 'Today’s Briefing', exact: true}).waitFor();
+  await page.getByRole('heading', {name: 'UK Retail Threat Hub', exact: true}).waitFor();
   const grouped = page.getByRole('heading', {name: 'Official daily briefing fixture', exact: true});
   await grouped.waitFor();
   assert.equal(await grouped.locator('..').getByRole('link', {name: 'The Register'}).getAttribute('href'), pressUrl);
   assert.equal(await page.getByRole('heading', {name: 'Related press reporting', exact: true}).count(), 0);
   assert.equal(await page.getByRole('heading', {name: kev.title, exact: true}).count(), 1);
-  await page.getByRole('heading', {name: 'Daily intelligence briefing', exact: true}).waitFor();
-  await page.getByRole('heading', {name: 'Reviewed disclosures', exact: true}).waitFor();
+  await page.getByRole('heading', {name: 'Worth checking', exact: true}).waitFor();
+  const retail = page.locator('section').filter({has: page.getByRole('heading', {name: 'UK retail & suppliers', exact: true})});
+  await retail.getByRole('heading', {name: 'UK retailers told to review checkout security'}).waitFor();
+  await page.getByRole('button', {name: 'Suppliers & fulfilment', exact: true}).click();
+  assert.equal(await retail.getByRole('heading', {name: 'UK retailers told to review checkout security'}).count(), 0);
+  await page.getByRole('button', {name: 'Payments', exact: true}).click();
+  const checkout = retail.getByRole('heading', {name: 'UK retailers told to review checkout security'});
+  await checkout.waitFor();
+  await checkout.locator('..').getByRole('button', {name: 'Save to review queue'}).click();
+  await page.locator('.hub-saved').getByText('UK retailers told to review checkout security').waitFor();
+  await page.getByRole('button', {name: 'Affected versions listed'}).click();
+  assert.equal(await page.getByRole('heading', {name: kev.title, exact: true}).count(), 0);
   await page.setViewportSize({width: 390, height: 844});
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   board.assertQuiet();

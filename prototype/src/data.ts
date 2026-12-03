@@ -49,7 +49,7 @@ export type Evidence = {date: string; kind: string; publisher: string; url: stri
 export type RetailRecord = {
   id: string; title: string; kind: string; organisation: string; geography: string | null; status: string
   confidence: string; relevance: string; functions: string[]; initial_access: string | null; impact: string | null
-  exposure: string | null; lesson: string; timeline: Evidence[]; seasonal?: boolean
+  exposure: string | null; lesson: string; timeline: Evidence[]; seasonal?: boolean; automated?: boolean
 }
 
 export type RetailRegister = {version: number; reviewed_on: string; records: RetailRecord[]; checked_at?: string; coverage?: string; automatedCount?: number}
@@ -192,7 +192,7 @@ function addRetailLeads(register: unknown, sector: unknown, coverage: string): R
     const url = safeUrl(row.url)
     if (!url || known.has(url)) return []
     known.add(url)
-    return [{id: row.id, title: row.title, kind: 'development', organisation: 'Unknown', geography: null,
+    return [{id: row.id, title: row.title, kind: 'development', organisation: 'Unknown', geography: null, automated: true,
       status: 'reported', confidence: 'attributed', relevance: 'sector', functions: row.functions,
       initial_access: null, impact: null, exposure: null,
       lesson: 'Read the source and check applicability to your retail operations.',

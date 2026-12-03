@@ -103,6 +103,18 @@ export function SaveForReview({item}: {item: ReviewTarget}) {
   </div>
 }
 
+export function ReviewQueuePreview() {
+  const {records} = useQueue()
+  const active = records.filter(item => item.status !== 'Reviewed')
+  return <Panel title="Your follow-ups" detail="Saved in this browser." trailing={<a href="#/review">Open review queue</a>}>
+    {active.length ? <ul className="hub-saved">{active.slice(0, 3).map(item => <li key={identity(item)}>
+      <a href={recordHref(item.kind, item.id)}>{item.title}</a>
+      <span className="muted">{item.status}</span>
+    </li>)}</ul> : <Empty title="No open follow-ups">Save an item to return to it later.</Empty>}
+    <a href="#/briefings/weekly">Weekly briefing</a>
+  </Panel>
+}
+
 export function ReviewQueueView({snapshot}: {snapshot: Snapshot | null}) {
   const {records, notice, remove} = useQueue()
   const [filter, setFilter] = useState('All statuses')

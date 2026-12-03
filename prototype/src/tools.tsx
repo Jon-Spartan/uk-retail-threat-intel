@@ -3,6 +3,7 @@ import {citedTechniques, collectionState, object, recordHref, safeUrl, severity,
 import type {BriefingStatus, Observation, Period, Snapshot, Threat} from './data'
 import {Empty, External, Panel, State} from './ui'
 import {BriefingFallback} from './activity'
+import {SaveForReview} from './reviewQueue'
 
 const stackKey = 'cti_my_tech_stack'
 const dismissKey = 'dismissedFlashKeys'
@@ -191,7 +192,7 @@ async function readBriefing(period: Period, status: BriefingStatus): Promise<Bri
   return {operational, decisionBriefing, weeklyTopics, sections, sources, partial: json.coverage === 'partial', method: json.method === 'deterministic' ? 'Deterministic' : 'AI-assisted', stale: status.state !== 'available' || Date.now() - Date.parse(status.generated_at || '') > maxAge}
 }
 
-export function Briefings({snapshot, period, compact = false}: {snapshot: Snapshot | null; period: Period; compact?: boolean}) {
+export function Briefings({snapshot, period, compact = false, queue = false}: {snapshot: Snapshot | null; period: Period; compact?: boolean; queue?: boolean}) {
   const status = snapshot?.briefings[period]
   const [result, setResult] = useState<{value: Briefing | null; key: string} | null>(null)
   const key = period + '|' + status?.generated_at + '|' + status?.validated_at + '|' + status?.state
@@ -207,15 +208,17 @@ export function Briefings({snapshot, period, compact = false}: {snapshot: Snapsh
     return () => {active = false}
   }, [period, generated, validated, state, key])
   const briefing = result?.key === key ? result.value : undefined
-  return <Panel title={period === 'daily' ? 'Daily intelligence briefing' : 'Weekly intelligence briefing'}
-    detail={briefing ? briefing.method + ' selection of public-source evidence' : undefined}>
-    {compact ? <a href="#/briefings/daily">Read the full briefing</a> : <nav aria-label="Briefing editions" className="inline-links">
+  return <Panel title={queue ? 'Worth checking' : period === 'daily' ? 'Daily intelligence briefing' : 'Weekly intelligence briefing'}
+    detail={queue ? 'Specific checks from the daily briefing.' : briefing ? briefing.method + ' selection of public-source evidence' : undefined}>
+    {compact ? <a href="#/briefings/daily">Read the daily briefing</a> : <nav aria-label="Briefing editions" className="inline-links">
       <a href="#/briefings/daily" aria-current={period === 'daily' ? 'page' : undefined}>Daily</a>
       <a href="#/briefings/weekly" aria-current={period === 'weekly' ? 'page' : undefined}>Weekly</a>
       <a href="#/roundup">Editorial roundup</a>
     </nav>}
     {briefing ? <div className="briefing-body">
-      <div className="notice"><State>{briefing.stale ? 'Stale' : 'Validated'}</State><span>Validated {showDate(validated, true)} UK time</span></div>
+      <div className={queue ? 'hub-meta' : 'notice'}>
+        <State>{briefing.stale ? 'Stale' : 'Validated'}</State><span>{showDate(validated, true)} UK time</span>
+      </div>
       {briefing.partial && <p>Some sources were unavailable during collection.</p>}
       {!briefing.sources.length && <p>{briefing.decisionBriefing ? 'No items met the follow-up threshold in the available evidence.' :
         'No eligible evidence was available in the reporting window.'}</p>}
@@ -227,16 +230,20 @@ export function Briefings({snapshot, period, compact = false}: {snapshot: Snapsh
         </li>)}</ul>
       </section>}
       {briefing.operational && briefing.sections[0].rows.length > 0 && <section>
-        <h3>{period === 'daily' ? 'What to look into today' : 'What to follow up this week'}</h3>
+        {!queue && <h3>{period === 'daily' ? 'What to look into today' : 'What to follow up this week'}</h3>}
         <ul className="record-list">{(compact ? briefing.sections[0].rows.slice(0, 2) : briefing.sections[0].rows).map(row => {
           const source = briefing.sources.find(item => item.id === row.id)!
           const relevance = briefing.sections[1].rows.find(item => item.id === row.id)
           const action = briefing.sections[2].rows.find(item => item.id === row.id)
+          const threat = queue ? snapshot?.threats?.find(item => safeUrl(item.url) === source.url) : undefined
+          const story = queue ? snapshot?.stories.find(item => safeUrl(item.url) === source.url) : undefined
           return <li key={row.id}><div>
-            <p><strong>{row.text}</strong></p>
-            {relevance && <p><strong>Who should check</strong> · {relevance.text}</p>}
+            {queue && (story || threat) ? <h3>{(story || threat)!.title}</h3> : <p><strong>{row.text}</strong></p>}
+            {relevance && !queue && <p><strong>Who should check</strong> · {relevance.text}</p>}
             {action && <p><strong>What to check</strong> · {action.text}</p>}
             <External url={source.url}>{'Read the original · ' + source.publisher}</External>
+            {threat ? <SaveForReview item={{...threat, kind: 'radar'}}/> :
+              story ? <SaveForReview item={{...story, kind: 'feed'}}/> : null}
             {source.advisories.map((url, index) => <p key={url}>
               <External url={url}>{source.advisories.length > 1 ? 'Vendor advisory ' + (index + 1) : 'Vendor advisory'}</External>
             </p>)}
@@ -247,14 +254,14 @@ export function Briefings({snapshot, period, compact = false}: {snapshot: Snapsh
         <h3>{section.title}</h3><ul>{(compact ? section.rows.slice(0, 2) : section.rows).map(row => <li key={row.id}>{row.text} <a href={'#' + period + '-source-' + row.id}
           onClick={event => {event.preventDefault(); document.getElementById(period + '-source-' + row.id)?.focus()}}>[{row.id}]</a></li>)}</ul>
       </section>)}
-      <section><h3>Sources</h3><ul>{briefing.sources.map(source => <li key={source.id} id={period + '-source-' + source.id} tabIndex={-1}>
+      {!queue && <><section><h3>Sources</h3><ul>{briefing.sources.map(source => <li key={source.id} id={period + '-source-' + source.id} tabIndex={-1}>
         <External url={source.url}>{'[' + source.id + '] ' + source.publisher}</External>
       </li>)}</ul></section>
-      <a href={'./data/' + period + '_briefing.json'}>Download evidence and selection JSON</a>
+      <a href={'./data/' + period + '_briefing.json'}>Download evidence and selection JSON</a></>}
     </div> : <>
       <Empty title={briefing === null ? 'Briefing validation or loading failed' : !snapshot || generated && validated ?
         'Loading briefing evidence' : state === 'failed' ? 'Latest briefing generation or validation failed' : 'No validated briefing available'}/>
-      {snapshot && (briefing === null || !generated || !validated) && <BriefingFallback snapshot={snapshot} period={period}/>}
+      {!queue && snapshot && (briefing === null || !generated || !validated) && <BriefingFallback snapshot={snapshot} period={period}/>}
     </>}
   </Panel>
 }
