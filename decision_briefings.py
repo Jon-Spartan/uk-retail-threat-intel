@@ -108,7 +108,8 @@ def decision_candidates(articles, headlines, previous, period, now):
     def priority(item):
         status = item["decision"]["status"]
         return (status != "updated", status == "last_available",
-                item["source"] == KEV_PUBLISHER, status != "new")
+                item["source"] == KEV_PUBLISHER, status != "new",
+                not bool((item["decision"]["remediation"] or {}).get("affected_versions")))
 
     results.sort(key=priority)
     return results
