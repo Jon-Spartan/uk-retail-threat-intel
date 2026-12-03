@@ -10,7 +10,7 @@ const retailRegister = require('../assets/retail-intelligence.json');
 const site = path.resolve(process.env.DASHBOARD_TEST_SITE || 'public-site');
 const origin = 'https://pages.example.invalid';
 const base = '/uk-retail-threat-intel/';
-const allowedFiles = new Set(['index.html', 'classic.html', 'assets/dashboard.css', 'assets/dashboard.js', 'assets/executive.js', 'assets/theme.js',
+const allowedFiles = new Set(['index.html', 'classic.html', 'desk.css', 'desk.js', 'assets/dashboard.css', 'assets/dashboard.js', 'assets/executive.js', 'assets/theme.js',
   'assets/retail.js', 'assets/retail-intelligence.json',
   'assets/inter.woff2', 'assets/jetbrains-mono.woff2', 'favicon.ico',
   'fonts/inter.woff2', 'fonts/jetbrains-mono.woff2']);
@@ -118,6 +118,47 @@ function executiveKev(sequence, date, overrides = {}) {
     classification: {version: 1, components: {}, score: 70, exploitation: 'confirmed',
       relevance: 'uk_direct', confidence: 'catalogue', vulnerabilities: [{id, kev: true}]}, ...overrides};
 }
+
+test('Retail Signal is the home page and preserves evidence, local follow-ups and old routes', async t => {
+  const stamp = hoursAgo(1);
+  const kev = executiveKev('10001', stamp);
+  const status = {collection: collection('current'), daily: {state: 'available', generated_at: stamp, validated_at: stamp}};
+  const board = await dashboard(t, {
+    'data/intelligence_status.json': status,
+    'data/threats.json': [kev],
+    'data/sector_updates.json': {records: [
+      {id: 'retail-test', title: 'Retail checkout security fixture', publisher: 'UK NCSC', url: 'https://www.ncsc.gov.uk/news/fixture', date: stamp}
+    ]},
+    'data/official_updates.json': {sources: {ncsc: 'current'}, stories: []},
+    'data/press_updates.json': {research: 'current', stories: []},
+    'data/daily_briefing.json': {schema_version: 3, period: 'daily', generated_at: stamp,
+      selection: {facts: ['S01']}, decisions: {S01: {status: 'new', remediation: null}},
+      sources: [{id: 'S01', title: kev.title, publisher: kev.source, url: kev.url, kev_cve: 'CVE-2026-10001'}]},
+    'data/weekly_briefing.json': 404,
+  }, {pathSuffix: '', legacy: false});
+  const {page} = board;
+  await page.getByRole('heading', {name: 'UK retail cyber risk'}).waitFor();
+  await page.getByRole('button', {name: 'Review the evidence'}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.waitFor();
+  assert.equal(await dialog.getByRole('link', {name: 'Open original source'}).getAttribute('href'), kev.url);
+  await dialog.getByRole('button', {name: 'Save for follow-up'}).click();
+  await dialog.getByRole('button', {name: 'Close'}).click();
+  await page.getByRole('button', {name: 'Known exploited', exact: true}).click();
+  await page.locator('#wire-list').getByRole('button', {name: /10001/}).waitFor();
+  await page.getByRole('button', {name: /Follow-ups/}).click();
+  await page.locator('#saved-list').getByRole('button', {name: 'Mark reviewed'}).click();
+  await page.locator('#saved-list').getByText('Reviewed', {exact: true}).waitFor();
+  await page.reload();
+  await page.getByRole('button', {name: /Follow-ups/}).click();
+  await page.locator('#saved-list').getByText('Reviewed', {exact: true}).waitFor();
+  await page.setViewportSize({width: 390, height: 844});
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.goto(origin + base + '#/briefings/weekly');
+  await page.waitForURL(url => url.pathname === base + 'classic.html' && url.hash === '#/briefings/weekly');
+  await page.getByRole('heading', {name: 'Intelligence Briefings', exact: true}).waitFor();
+  board.assertQuiet();
+});
 
 test('executive model ranks verified retail evidence, deduplicates exploitation and limits editorial claims', () => {
   const now = Date.parse('2026-11-26T12:00:00Z');
@@ -276,7 +317,7 @@ test('themed tools and legacy links use canonical datasets without leaving the a
     'data/threats.json': [item],
     'data/intelligence_status.json': {collection: current},
     'data/flash_alert.json': item
-  }, {pathSuffix: '', hash: '#/radar', legacy: false});
+  }, {pathSuffix: 'classic.html', hash: '#/radar', legacy: false});
   const {page, requests} = board;
   await page.getByRole('heading', {name: 'Vulnerability Radar', exact: true}).waitFor();
   await page.getByText('1 matching records').waitFor();
@@ -330,7 +371,7 @@ test('CVE detail shows dated evidence and the review queue keeps records and sta
     'data/intelligence_status.json': {collection: collection('current')},
     'data/official_updates.json': {stories: [{id: 'review-story', title: 'Queue story fixture',
       source: 'ncsc', published_at: date, url: sourceUrl}]}
-  }, {pathSuffix: '', hash: '#/radar/' + item.id, legacy: false});
+  }, {pathSuffix: 'classic.html', hash: '#/radar/' + item.id, legacy: false});
   const {page, requests, responses} = board;
   await page.getByText('Listed · confirmed exploitation', {exact: true}).waitFor();
   await page.getByText(/42% · /).waitFor();
@@ -389,7 +430,7 @@ test('sector and AI views match headlines locally and show coverage gaps', async
         url: sourceUrl, published_at: hoursAgo(index)
       }))
     ]}
-  }, {pathSuffix: '', hash: '#/legal', legacy: false});
+  }, {pathSuffix: 'classic.html', hash: '#/legal', legacy: false});
   const {page} = board;
   const pages = ['Legal Sector', 'Finance Sector', 'Healthcare Sector', 'AI Intelligence'];
   for (const [index, label] of pages.entries()) {
@@ -437,7 +478,7 @@ test('Disclosure Watch groups original notices and limits sector views to review
   const board = await dashboard(t, {
     'data/threats.json': [],
     'data/intelligence_status.json': {collection: collection('current')}
-  }, {pathSuffix: '', hash: '#/disclosures', legacy: false});
+  }, {pathSuffix: 'classic.html', hash: '#/disclosures', legacy: false});
   const {page} = board;
   await page.getByRole('heading', {name: 'Reviewed disclosures'}).waitFor();
   const synnovis = page.getByRole('heading', {name: 'Synnovis pathology services incident'});
@@ -455,7 +496,7 @@ test('themed My Stack migrates browser preferences and sends no query over the n
   const board = await dashboard(t, {
     'data/threats.json': [executiveKev('10001', hoursAgo(4))],
     'data/intelligence_status.json': {collection: collection('current')}
-  }, {pathSuffix: '', hash: '#/stack', legacy: false});
+  }, {pathSuffix: 'classic.html', hash: '#/stack', legacy: false});
   const {page, requests} = board;
   await page.evaluate(() => localStorage.setItem('cti_my_tech_stack', JSON.stringify(['Fixture gateway'])));
   await page.reload();
@@ -482,7 +523,7 @@ test('themed briefings render the validated pair and reject mismatched citations
     'data/threats.json': [],
     'data/intelligence_status.json': {collection: collection('current'), weekly: {state: 'available', generated_at: stamp, validated_at: stamp}},
     'data/weekly_briefing.json': evidence, 'data/weekly_summary.md': summary
-  }, {pathSuffix: '', hash: '#/briefings/weekly', legacy: false});
+  }, {pathSuffix: 'classic.html', hash: '#/briefings/weekly', legacy: false});
   const {page, responses} = board;
   await page.getByText('Reviewed disclosure.', {exact: false}).waitFor();
   assert.equal(await page.getByRole('link', {name: '[S01] Public disclosure'}).getAttribute('href'), sourceUrl);
@@ -512,7 +553,7 @@ test('Executive compares new records while open, marks them seen and shows real 
       {collected_at: '2026-11-27T12:00:00+00:00', severity: {CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0, UNKNOWN: 0}, kev: 0}
     ]},
     'site_status.json': {prepared_at: stamp, data_updated_at: '2026-11-20T11:30:00+00:00'}
-  }, {pathSuffix: '', hash: '#/overview', legacy: false, clock: new Date(now)});
+  }, {pathSuffix: 'classic.html', hash: '#/overview', legacy: false, clock: new Date(now)});
   const {page, responses} = board;
   await page.getByText('What changed since your last visit?').waitFor();
   await page.getByText(/No additions in the available window/).first().waitFor();
@@ -555,7 +596,7 @@ test('UK retail home separates broader reporting and groups repeat coverage arou
     'data/press_updates.json': {checked_at: stamp, research: 'current', stories: [
       {id: 'daily-press', title: 'Related press reporting', source: 'register', url: pressUrl, evidence_url: officialUrl, date: hoursAgo(0.5)}
     ]}
-  }, {pathSuffix: '', legacy: false});
+  }, {pathSuffix: 'classic.html', legacy: false});
   const {page} = board;
   await page.getByRole('heading', {name: 'UK Retail Threat Hub', exact: true}).waitFor();
   const grouped = page.getByRole('heading', {name: 'Official daily briefing fixture', exact: true});
@@ -593,7 +634,7 @@ test('redesigned Feed separates evidence actions and retains filters on mobile n
       {id: 'press-fixture', source: 'register', title: 'Supplier disclosure fixture', url: source, evidence_url: primary,
         date: new Date().toISOString().slice(0, 10)}
     ]}
-  }, {pathSuffix: '', hash: '#/feed', legacy: false});
+  }, {pathSuffix: 'classic.html', hash: '#/feed', legacy: false});
   const {page, requests} = board;
   await page.setViewportSize({width: 1440, height: 900});
   await page.getByRole('link', {name: /Official guidance fixture/}).waitFor();

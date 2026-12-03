@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Public cyber intelligence and evidence-led follow-up for UK retail.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Retail Signal · UK Retail Cyber Risk</title>
+<link rel="stylesheet" href="./desk.css">
+<script type="module" src="./desk.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to desk</a>
+<header class="masthead">
+  <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">◈</span>Retail Signal<span class="brand-sector">UK retail</span></a>
+  <nav aria-label="Desk views">
+    <button type="button" data-view="desk" aria-current="page">The desk</button>
+    <button type="button" data-view="saved">Follow-ups <span id="saved-count">0</span></button>
+  </nav>
+  <span class="date" id="issue-date"></span>
+</header>
+<main id="main" tabindex="-1">
+<section id="desk" aria-labelledby="desk-title">
+  <div class="heading">
+    <h1 id="desk-title">UK retail cyber risk</h1>
+    <p id="coverage" role="status">Checking public intelligence sources…</p>
+  </div>
+  <section class="lead" aria-labelledby="lead-title">
+    <div>
+      <p class="eyebrow" id="lead-label">Worth checking</p>
+      <h2 id="lead-title">Finding the latest briefing…</h2>
+      <p id="lead-copy"></p>
+      <button class="lead-button" id="lead-action" type="button" hidden>Review the evidence</button>
+    </div>
+    <div class="lead-metrics" aria-label="Records in the published snapshot">
+      <div><strong id="retail-count">—</strong><span>Retail monitoring leads</span></div>
+      <div><strong id="kev-count">—</strong><span>CISA-listed vulnerabilities</span></div>
+      <div><strong id="story-count">—</strong><span>Wider cyber reports</span></div>
+    </div>
+  </section>
+  <div class="grid">
+    <section class="wire" aria-labelledby="wire-title">
+      <div class="section-head"><div><h2 id="wire-title">The intelligence feed</h2><p id="feed-description">UK retail and relevant supplier reporting</p></div>
+        <label class="search-label"><span class="sr-only">Search intelligence</span><input type="search" id="search" placeholder="Search reports or CVEs"></label></div>
+      <div class="tabs" role="group" aria-label="Feed filters">
+        <button type="button" data-filter="retail" aria-pressed="true">Retail</button>
+        <button type="button" data-filter="wider" aria-pressed="false">Wider cyber</button>
+        <button type="button" data-filter="kev" aria-pressed="false">Known exploited</button>
+      </div>
+      <p class="sr-only" id="result-count" role="status"></p>
+      <ol id="wire-list" class="wire-list"></ol>
+      <button class="outline" id="more" type="button" hidden>Show more reports</button>
+    </section>
+    <aside class="rail">
+      <section class="action-panel" aria-labelledby="actions-title">
+        <h2 id="actions-title">Follow up this week</h2><p>From the published weekly briefing.</p>
+        <ol id="weekly" class="weekly-list"></ol>
+      </section>
+      <section class="source-panel" aria-labelledby="sources-title">
+        <h2 id="sources-title">Source coverage</h2>
+        <ul id="sources"></ul>
+        <a href="./classic.html#/health">Open collection health</a>
+      </section>
+    </aside>
+  </div>
+</section>
+<section id="saved" aria-labelledby="saved-title" hidden>
+  <div class="heading"><h1 id="saved-title">Your follow-ups</h1><p>Saved on this browser.</p></div>
+  <ol id="saved-list" class="wire-list"></ol>
+</section>
+</main>
+<footer><strong>Retail Signal</strong><a href="./classic.html">Previous dashboard and briefings</a></footer>
+<dialog id="evidence" aria-labelledby="detail-title">
+  <div class="detail-head"><p class="eyebrow" id="detail-label">Evidence</p><form method="dialog"><button class="outline">Close</button></form></div>
+  <h2 id="detail-title"></h2><p class="detail-meta" id="detail-meta"></p>
+  <div id="detail-content"></div>
+  <div class="detail-actions"><a id="detail-source" rel="noopener noreferrer" target="_blank">Open original source</a><button class="outline" id="detail-save" type="button">Save for follow-up</button></div>
+</dialog>
+<p class="sr-only" id="notification" role="status"></p>
+</body>
+</html>

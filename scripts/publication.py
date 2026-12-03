@@ -42,6 +42,8 @@ OPTIONAL = (
 ASSETS = (
     "index.html",
     "classic.html",
+    "desk.css",
+    "desk.js",
     "SCORING.md",
     "SOURCES.md",
     REGISTER,
@@ -56,7 +58,9 @@ ASSETS = (
     "fonts/jetbrains-mono-OFL.txt",
 )
 ASSET_SOURCES = {
-    "index.html": "redesign/index.html",
+    "index.html": "retail-signal/index.html",
+    "desk.css": "retail-signal/desk.css",
+    "desk.js": "retail-signal/desk.js",
     "classic.html": "redesign/index.html",
     "assets/index-Czj_nw-9.js": "redesign/assets/index-Czj_nw-9.js",
     "assets/index-DICTxxbq.css": "redesign/assets/index-DICTxxbq.css",
