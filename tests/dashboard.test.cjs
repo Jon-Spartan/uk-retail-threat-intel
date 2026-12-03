@@ -10,7 +10,7 @@ const retailRegister = require('../assets/retail-intelligence.json');
 const site = path.resolve(process.env.DASHBOARD_TEST_SITE || 'public-site');
 const origin = 'https://pages.example.invalid';
 const base = '/uk-retail-threat-intel/';
-const allowedFiles = new Set(['index.html', 'classic.html', 'desk.css', 'desk.js', 'assets/dashboard.css', 'assets/dashboard.js', 'assets/executive.js', 'assets/theme.js',
+const allowedFiles = new Set(['index.html', 'classic.html', 'desk.css', 'desk.js', 'theme.css', 'assets/dashboard.css', 'assets/dashboard.js', 'assets/executive.js', 'assets/theme.js',
   'assets/retail.js', 'assets/retail-intelligence.json',
   'assets/inter.woff2', 'assets/jetbrains-mono.woff2', 'favicon.ico',
   'fonts/inter.woff2', 'fonts/jetbrains-mono.woff2']);
@@ -162,9 +162,13 @@ test('Retail Signal is the home page and preserves evidence, local follow-ups an
   }
   await nav.getByRole('link', {name: 'Briefings', exact: true}).click();
   await page.getByRole('heading', {name: 'Intelligence Briefings', exact: true}).waitFor();
+  assert.equal(await page.locator('.signal-masthead .signal-brand').count(), 1);
+  assert.equal(await page.locator('.signal-nav [aria-current="page"]').innerText(), 'Briefings');
+  await page.getByRole('button', {name: 'Switch to dark theme'}).click();
   await page.getByRole('button', {name: 'Open navigation'}).click();
   await page.getByRole('dialog').getByRole('link', {name: 'Back to Retail Signal'}).click();
   await page.getByRole('heading', {name: 'UK retail cyber risk'}).waitFor();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   await page.goto(origin + base + '#/briefings/weekly');
   await page.waitForURL(url => url.pathname === base + 'classic.html' && url.hash === '#/briefings/weekly');
   await page.getByRole('heading', {name: 'Intelligence Briefings', exact: true}).waitFor();
@@ -463,7 +467,7 @@ test('sector and AI views match headlines locally and show coverage gaps', async
     }
     assert.equal(await page.getByRole('link', {name: 'Retail bulletin', exact: true}).count(), 0);
   }
-  assert.match(await page.title(), /Cyber Threat Intelligence$/);
+  assert.match(await page.title(), /Retail Signal$/);
   await page.getByRole('link', {name: 'Retail Sector', exact: true}).click();
   await page.getByRole('heading', {name: 'Retail Intelligence', exact: true}).waitFor();
   board.responses['data/official_updates.json'] = 404;

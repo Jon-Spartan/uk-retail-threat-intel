@@ -67,9 +67,19 @@ function Navigation({view, onNavigate}: {view: View; onNavigate?: () => void}) {
   </nav>
 }
 
-function Brand() {
-  return <a className="brand" href="#/today"><span className="brand-mark"><Icon name="shield" size={20}/></span>
-    <span><strong>UK Retail Threat Hub</strong></span></a>
+function SignalMasthead({view}: {view: View}) {
+  return <header className="signal-masthead">
+    <a className="signal-brand" href="./"><span className="signal-mark" aria-hidden="true">◈</span>
+      Retail Signal<span className="signal-sector">UK retail</span></a>
+    <nav className="signal-nav" aria-label="Desk views">
+      <a href="./">The desk</a>
+      <a href="#/retail" aria-current={view === 'retail' ? 'page' : undefined}>Retail watch</a>
+      <a href="#/radar" aria-current={view === 'radar' ? 'page' : undefined}>Vulnerabilities</a>
+      <a href="#/briefings/daily" aria-current={view === 'briefings' ? 'page' : undefined}>Briefings</a>
+      <a href="./?view=follow-ups">Follow-ups</a>
+      <a href="#/health" aria-current={view === 'health' ? 'page' : undefined}>Source health</a>
+    </nav>
+  </header>
 }
 
 function SearchDialog({dialog, snapshot}: {dialog: React.RefObject<HTMLDialogElement | null>; snapshot: Snapshot | null}) {
@@ -106,8 +116,8 @@ function App() {
   const {stack, update: updateStack} = useMyStack()
   const [collapsed, setCollapsed] = useState(false)
   const [theme, setTheme] = useState(() => {
-    try { return (localStorage.getItem('cti_prototype_theme') ?? localStorage.getItem('theme')) === 'light' ? 'light' : 'dark' }
-    catch { return 'dark' }
+    try { return localStorage.getItem('retail_signal_theme') === 'dark' ? 'dark' : 'light' }
+    catch { return 'light' }
   })
   const main = useRef<HTMLElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -144,7 +154,7 @@ function App() {
     return () => window.removeEventListener('hashchange', update)
   }, [])
   useEffect(() => {
-    document.title = views[current.view].title + ' · Cyber Threat Intelligence'
+    document.title = views[current.view].title + ' · Retail Signal'
     if (shouldFocus.current) {
       window.scrollTo(0, 0)
       heading.current?.focus({preventScroll: true})
@@ -152,13 +162,15 @@ function App() {
   }, [current])
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    try { localStorage.setItem('cti_prototype_theme', theme) } catch {}
+    try { localStorage.setItem('retail_signal_theme', theme) } catch {}
   }, [theme])
   const view = views[current.view]
-  return <div className={'app' + (collapsed ? ' is-collapsed' : '')}>
+  return <>
     <a className="skip-link" href="#main-content" onClick={event => {event.preventDefault(); main.current?.focus()}}>Skip to main content</a>
+    <SignalMasthead view={current.view}/>
+    <div className={'app' + (collapsed ? ' is-collapsed' : '')}>
     <aside className="sidebar">
-      <Brand/><Navigation view={current.view}/>
+      <Navigation view={current.view}/>
       <div className="sidebar-bottom"><span>Public-source intelligence</span>
         <button className="icon-button" type="button" aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}><Icon name="collapse"/></button></div>
@@ -205,6 +217,7 @@ function App() {
       <Navigation view={current.view} onNavigate={() => navigation.current?.close()}/>
     </dialog>
   </div>
+  </>
 }
 
 createRoot(document.getElementById('root')!).render(<ReviewQueueProvider><App/></ReviewQueueProvider>)

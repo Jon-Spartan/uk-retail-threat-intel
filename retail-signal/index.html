@@ -6,14 +6,15 @@
 <meta name="description" content="Public cyber intelligence and evidence-led follow-up for UK retail.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>Retail Signal · UK Retail Cyber Risk</title>
+<link rel="stylesheet" href="./theme.css">
 <link rel="stylesheet" href="./desk.css">
 <script type="module" src="./desk.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to desk</a>
-<header class="masthead">
-  <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">◈</span>Retail Signal<span class="brand-sector">UK retail</span></a>
-  <nav aria-label="Desk views">
+<header class="signal-masthead">
+  <a class="signal-brand" href="./"><span class="signal-mark" aria-hidden="true">◈</span>Retail Signal<span class="signal-sector">UK retail</span></a>
+  <nav class="signal-nav" aria-label="Desk views">
     <button type="button" data-view="desk" aria-current="page">The desk</button>
     <a href="./classic.html#/retail">Retail watch</a>
     <a href="./classic.html#/radar">Vulnerabilities</a>
@@ -21,7 +22,7 @@
     <button type="button" data-view="saved">Follow-ups <span id="saved-count">0</span></button>
     <a href="./classic.html#/health">Source health</a>
   </nav>
-  <span class="date" id="issue-date"></span>
+  <span class="signal-date" id="issue-date"></span>
 </header>
 <main id="main" tabindex="-1">
 <section id="desk" aria-labelledby="desk-title">

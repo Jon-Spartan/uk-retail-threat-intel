@@ -37,6 +37,9 @@ async function pageAt(width, height) {
   page.on('pageerror', error => errors.push(error.message))
   page.on('request', request => requests.push(request.url()))
   await page.clock.setFixedTime(asOf)
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('retail_signal_theme')) localStorage.setItem('retail_signal_theme', 'dark')
+  })
   return page
 }
 
@@ -71,12 +74,12 @@ try {
   await desktop.goto(url + '#kev', {waitUntil: 'networkidle'})
   await desktop.getByRole('heading', {name: 'Vulnerability Radar', exact: true}).waitFor()
   await desktop.evaluate(() => document.fonts.ready)
-  assert.equal(await desktop.locator('.sidebar .brand strong').evaluate(title => {
+  assert.equal(await desktop.locator('.signal-brand').evaluate(title => {
     const text = document.createRange()
     text.selectNodeContents(title)
-    const sidebar = title.closest('.sidebar').getBoundingClientRect()
+    const sidebar = title.closest('.signal-masthead').getBoundingClientRect()
     return [...text.getClientRects()].every(rect => rect.left >= sidebar.left && rect.right <= sidebar.right)
-  }), true, 'The sidebar title should fit within the rail')
+  }), true, 'The brand should fit within the masthead')
   const sort = desktop.getByRole('button', {name: /^Priority/})
   if (await sort.count()) {
     await sort.click()

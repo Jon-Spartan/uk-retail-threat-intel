@@ -1,26 +1,25 @@
+@import "../../retail-signal/theme.css";
+
 @font-face { font-family: Inter; src: url('/fonts/inter.woff2') format('woff2'); font-display: swap; font-weight: 300 800; }
 @font-face { font-family: JetBrains; src: url('/fonts/jetbrains-mono.woff2') format('woff2'); font-display: swap; font-weight: 400 700; }
 
 :root {
-  color-scheme: dark;
-  --canvas: #0c111b; --rail: #101724; --surface: #151e2b; --raised: #1b2738;
-  --border: #334157; --field-border: #657993; --text: #f1f5f9; --muted: #aab8cb; --accent: #67d3f9;
-  --green: #72dfb0; --critical: #fda4af; --high: #fdba74; --medium: #facc15; --violet: #c4b5fd;
-  font-family: Inter, system-ui, sans-serif; font-size: 15px; line-height: 1.55;
+  --canvas: var(--signal-paper); --rail: var(--signal-rail); --surface: var(--signal-surface); --raised: var(--signal-raised);
+  --border: var(--signal-border); --field-border: var(--signal-field); --text: var(--signal-text);
+  --muted: var(--signal-muted); --accent: var(--signal-accent);
+  --green: #15533d; --critical: #9f1239; --high: #9a3412; --medium: #854d0e; --violet: #5b21b6;
+  font-family: var(--signal-body); font-size: 15px; line-height: 1.55;
   background: var(--canvas); color: var(--text);
 }
-:root[data-theme="light"] {
-  color-scheme: light;
-  --canvas: #eef3f8; --rail: #e4edf7; --surface: #fff; --raised: #ecf2f8;
-  --border: #cbd5e1; --field-border: #61728c; --text: #152133; --muted: #44556b; --accent: #075985;
-  --green: #16634b; --critical: #9f1239; --high: #9a3412; --medium: #854d0e; --violet: #5b21b6;
+:root[data-theme="dark"] {
+  --green: #a5e4b8; --critical: #fda4af; --high: #fdba74; --medium: #facc15; --violet: #c4b5fd;
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 0; }
 h1,h2,h3,p,dl,dd,ul,ol { margin: 0; }
 ul,ol { padding: 0; list-style: none; }
 h1,h2,h3 { line-height: 1.24; }
-h1 { font-size: clamp(1.55rem, 2.8vw, 2.13rem); letter-spacing: -.045em; }
+h1 { font-family: var(--signal-display); font-weight: 500; font-size: clamp(2rem, 4vw, 3.25rem); letter-spacing: -.045em; }
 h2 { font-size: 1.07rem; letter-spacing: -.017em; }
 h3 { font-size: .96rem; }
 a { color: var(--accent); text-underline-offset: 3px; }
@@ -52,7 +51,7 @@ svg { display: block; flex: none; }
 .is-collapsed .sidebar :is(.brand > span + span,.nav-group p,.navigation a span,.sidebar-bottom > span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
 .is-collapsed .sidebar :is(.brand,.navigation a,.sidebar-bottom) { justify-content: center; }
 .workspace { min-width: 0; }
-.topbar { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 2; background: var(--rail); border-bottom: 1px solid var(--border); padding: 8px clamp(14px, 2vw, 28px); }
+.topbar { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--border); padding: 8px clamp(14px, 2vw, 28px); }
 .breadcrumbs,.top-actions { display: flex; gap: 10px; align-items: center; }
 .breadcrumbs { font-size: .86rem; color: var(--muted); min-width: 0; }
 .breadcrumbs strong { color: var(--text); }
@@ -64,7 +63,8 @@ svg { display: block; flex: none; }
 .mobile-menu { display: none; }
 .page { max-width: 1560px; margin: 0 auto; padding: clamp(16px,2.2vw,34px); display: grid; gap: 16px; min-width: 0; }
 .page-heading { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
-.page-heading p { margin-top: 5px; }
+.page-heading p { margin-top: 7px; }
+.page-heading { border-bottom: 1px solid var(--border); padding-bottom: 16px; }
 .prototype-label,.label { display: inline-block; color: var(--muted); background: var(--raised); border-radius: 5px; padding: 3px 7px; white-space: nowrap; font-size: .76rem; }
 .prototype-label { color: var(--accent); }
 .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: .85rem; }
