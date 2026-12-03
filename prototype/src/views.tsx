@@ -14,8 +14,8 @@ const cves = (row: Threat) => row.classification?.vulnerabilities.map(cve => cve
 export function Executive({snapshot}: {snapshot: Snapshot | null}) {
   const state = collectionState(snapshot)
   const threats = snapshot?.threats || []
-  const retail = snapshot?.retail?.records.filter(record => record.kind === 'incident' && lastThirty(record))
-  const editorialStale = snapshot?.retail && retailStale(snapshot.retail)
+  const retail = snapshot?.retail?.records.filter(lastThirty)
+  const staleRetail = snapshot?.retail && retailStale(snapshot.retail)
   const current = state === 'Current' || state === 'Incomplete'
   const exploited = new Set(threats.flatMap(row => row.classification?.exploitation === 'confirmed'
     ? row.classification.vulnerabilities.filter(cve => cve.kev).map(cve => cve.id) : [])).size
@@ -28,7 +28,7 @@ export function Executive({snapshot}: {snapshot: Snapshot | null}) {
       <Metric label="Vulnerability records" value={current ? threats.length : state} detail="Validated collection" icon="radar"/>
       <Metric label="Confirmed exploitation" value={current ? exploited : state} detail="Unique CISA-listed CVEs" icon="shield" tone="red"/>
       <Metric label="Documented retail relevance" value={current ? related : state} detail="Direct UK or sector relevance" icon="retail" tone="green"/>
-      <Metric label="Reported retail incidents" value={editorialStale ? 'Stale' : retail?.length ?? 'Unavailable'} detail={'30 days · Review ' + showDate(snapshot?.retail?.reviewed_on)} icon="feed" tone="violet"/>
+      <Metric label="Retail intelligence reports" value={staleRetail ? 'Stale' : retail?.length ?? 'Unavailable'} detail={'30 days · ' + (snapshot?.retail?.coverage || 'Archive')} icon="feed" tone="violet"/>
     </dl>
     <Activity snapshot={snapshot}/>
     <div className="main-grid">
@@ -54,7 +54,7 @@ export function Executive({snapshot}: {snapshot: Snapshot | null}) {
         <dl className="assurance">
           <div><dt>Last successful collection</dt><dd>{showDate(snapshot?.collection?.last_success_at, true)}</dd></div>
           <div><dt>Briefing validation</dt><dd>{snapshot?.briefing || 'Checking'}</dd></div>
-          <div><dt>Editorial review</dt><dd>{showDate(snapshot?.retail?.reviewed_on)}</dd></div>
+          <div><dt>Automated retail collection</dt><dd>{snapshot?.retail?.coverage || 'Unavailable'}</dd></div>
         </dl>
       </Panel>
     </div>
@@ -148,8 +148,8 @@ export function Retail({snapshot, selected}: {snapshot: Snapshot | null; selecte
   const stale = register && retailStale(register)
   const value = (number: number) => register ? stale ? 'Stale' : number : 'Unavailable'
   return <>
-    <div className="notice"><State>{register ? stale ? 'Stale' : 'Reviewed' : snapshot ? 'Unavailable' : 'Loading'}</State>
-      <span>Editorial review · {showDate(register?.reviewed_on)} · Selected public disclosures</span></div>
+    <div className="notice"><State>{register ? stale ? 'Stale' : register.coverage || 'Archive' : snapshot ? 'Unavailable' : 'Loading'}</State>
+      <span>Automated collection · {showDate(register?.checked_at, true)} · {register?.automatedCount ?? 0} headline matches</span></div>
     <dl className="metrics">
       <Metric icon="retail" label="Reported incidents" value={value(incidents.length)} detail="Unique events in 30 days" tone="red"/>
       <Metric icon="feed" label="Retail advisories" value={value(reports.filter(row => row.kind === 'advisory').length)} detail="Reviewed guidance in 30 days"/>
@@ -179,11 +179,11 @@ export function Retail({snapshot, selected}: {snapshot: Snapshot | null; selecte
       <h3>Defensive lesson</h3><p>{focus.lesson}</p>
     </Panel>}
     {selected && !focus && <div className="notice">Retail record unavailable in this snapshot. <a href="#/retail">Return to Retail</a></div>}
-    <Panel title="Retail intelligence register" detail={period === 'archive' ? 'All reviewed records, including historical incidents' :
+    <Panel title="Retail intelligence register" detail={period === 'archive' ? 'All records, including historical incidents' :
       'Reports first entered in the past 30 days'}>
       <div className="filterbar"><label>Search retail records<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Title or organisation"/></label>
         <label>Date range<select aria-label="Date range" value={period} onChange={event => setPeriod(event.target.value)}>
-          <option value="recent">Last 30 days</option><option value="archive">All reviewed records</option></select></label>
+          <option value="recent">Last 30 days</option><option value="archive">All records</option></select></label>
         <label>View<select value={mode} onChange={event => setMode(event.target.value)}>{['All records', 'Incidents', 'Threat campaigns', 'Supply chain', 'Payments', 'Golden Quarter'].map(value => <option key={value}>{value}</option>)}</select></label></div>
       <p className="count" role="status">{rows.length} matching records</p>
       <ul className="record-list">{rows.map(record => <li key={record.id}><a href={recordHref('retail', record.id)}>
@@ -192,7 +192,7 @@ export function Retail({snapshot, selected}: {snapshot: Snapshot | null; selecte
       {!rows.length && <Empty title={register ? 'No matching retail records' : 'Retail register unavailable'}/>}
     </Panel>
     <div className="main-grid">
-      <Panel title="Lessons for retailers" detail="Editorial recommendations linked to reviewed evidence.">
+      <Panel title="Lessons for retailers" detail="Defensive guidance and source links.">
         <ul className="tool-list">{reports.filter(record => record.lesson).slice(0, 4).map(record =>
           <li key={record.id}><span>{record.lesson}</span><External url={record.timeline[0].url}>{record.timeline[0].publisher}</External></li>)}</ul>
         {!reports.length && <Empty title="No reviewed lessons in this window"/>}

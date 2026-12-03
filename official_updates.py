@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from briefings import utc_time
+from headline_health import observe, validate_observation
 from operations import atomic_write, record_id
 from public_urls import validated_http_url
 
@@ -38,6 +39,10 @@ SOURCES.update({
     "moj_cyber": ("www.gov.uk", GOV_NEWS + "ministry-of-justice", GOV_ARTICLE),
     "treasury_cyber": ("www.gov.uk", GOV_NEWS + "hm-treasury", GOV_ARTICLE),
 })
+DEPARTMENTAL_SOURCES = {key for key, (_, feed, _) in SOURCES.items() if feed.startswith(GOV_NEWS)}
+PREVIOUS_WITH_DEPARTMENTS = frozenset(SOURCES)
+SOURCES["dsit_cyber"] = ("www.gov.uk", GOV_NEWS + "department-for-science-innovation-and-technology", GOV_ARTICLE)
+DEPARTMENTAL_SOURCES.add("dsit_cyber")
 GOV_CYBER = re.compile(
     r"\b(?:cyber(?:security|crime|attack| resilience)?|ransomware|phishing|data breach(?:es)?|operational resilience)\b",
     re.IGNORECASE,
@@ -67,16 +72,23 @@ def story_order(story):
 
 
 def validate_updates(document, *, restoring=False):
-    if not isinstance(document, dict) or set(document) != {"checked_at", "sources", "stories"}:
+    if not isinstance(document, dict) or set(document) not in ({"checked_at", "sources", "stories"},
+            {"checked_at", "sources", "stories", "observations"}):
         raise ValueError("Invalid official updates document.")
     checked = utc_time(document["checked_at"])
     states, stories = document["sources"], document["stories"]
     if (not checked or not isinstance(states, dict)
-            or (states.keys() != SOURCES.keys() and states.keys() != LEGACY_SOURCES
+            or (states.keys() != SOURCES.keys() and states.keys() != LEGACY_SOURCES and states.keys() != PREVIOUS_WITH_DEPARTMENTS
                 and not (restoring and states.keys() == PREVIOUS_SOURCES))
             or any(state not in ("current", "unavailable") for state in states.values())
             or not isinstance(stories, list) or len(stories) > len(states) * PER_SOURCE_LIMIT):
         raise ValueError("Invalid official updates coverage.")
+    if "observations" in document:
+        observations = document["observations"]
+        if not isinstance(observations, dict) or observations.keys() != states.keys():
+            raise ValueError("Invalid official source observations.")
+        for key, row in observations.items():
+            validate_observation(row, checked, states[key] == "current")
     ids = set()
     counts = dict.fromkeys(SOURCES, 0)
     for story in stories:
@@ -107,34 +119,43 @@ def publication_time(source, entry):
     return datetime(*date[:6], tzinfo=timezone.utc) if date else None
 
 
-def parse_stories(source, body, checked):
+def parse_stories(source, body, checked, observation=None):
     import feedparser
 
     parsed = feedparser.parse(body)
     if parsed.bozo or not parsed.version:
         raise ValueError("Unusable official feed.")
     stories = {}
+    newest = None
+    duplicates = 0
     for raw_entry in parsed.entries:
         entry = dict(raw_entry)
+        try:
+            published = publication_time(source, entry)
+        except (ValueError, OverflowError):
+            continue
+        if published and published <= checked and (newest is None or published > newest):
+            newest = published
         url = story_url(source, (entry.get("link") or "").strip())
         title = " ".join(unescape(entry.get("title", "")).split())
         if (not url or not valid_title(title)
                 or (source == "cisa" and KEV_ANNOUNCEMENT.search(title))):
             continue
-        if source in {"moj_cyber", "treasury_cyber"}:
+        if source in DEPARTMENTAL_SOURCES:
             summary = re.sub(r"<[^>]*>", " ", unescape(entry.get("summary", "")[:4000]))
             if not GOV_CYBER.search(f"{title} {summary}"):
                 continue
-        try:
-            published = publication_time(source, entry)
-        except (ValueError, OverflowError):
-            continue
         if published and checked - RETENTION <= published <= checked:
             story = {"id": record_id(url), "source": source, "title": title, "url": url,
                      "published_at": published.isoformat()}
+            duplicates += url in stories
             if url not in stories or story_order(story) > story_order(stories[url]):
                 stories[url] = story
-    return sorted(stories.values(), key=story_order, reverse=True)[:PER_SOURCE_LIMIT]
+    selected = sorted(stories.values(), key=story_order, reverse=True)[:PER_SOURCE_LIMIT]
+    if observation is not None:
+        observation.update(observe({}, checked, received=len(parsed.entries), accepted=len(selected),
+                                   duplicates=duplicates, newest=newest))
+    return selected
 
 
 def refresh_updates(path, checked=None):
@@ -144,17 +165,22 @@ def refresh_updates(path, checked=None):
 
     checked = checked or datetime.now(timezone.utc).replace(microsecond=0)
     prior = []
+    previous = {}
     if path.exists():
         previous = json.loads(path.read_text(encoding="utf-8"))
         validate_updates(previous, restoring=True)
         prior = previous["stories"]
 
-    states, stories = {}, []
+    states, stories, observations = {}, [], {}
     for source, (_, feed, _) in SOURCES.items():
+        observation = observations[source] = {}
         try:
-            stories.extend(parse_stories(source, download_source(feed, headers=FEED_HEADERS), checked))
+            stories.extend(parse_stories(source, download_source(feed, headers=FEED_HEADERS, retry=True),
+                                         checked, observation))
         except (RequestException, ValueError, OverflowError):
             states[source] = "unavailable"
+            observation.update(observe(previous.get("observations", {}).get(source, {}), checked,
+                                       reason="Feed request or parsing failed"))
             stories.extend(story for story in prior if story["source"] == source
                            and checked - RETENTION <= utc_time(story["published_at"]) <= checked)
             print(f"Official feed unavailable: {source}.")
@@ -163,9 +189,12 @@ def refresh_updates(path, checked=None):
 
     # Departmental feeds can cite the same GOV.UK page. Keep one canonical record.
     unique = {}
-    for story in stories:
+    for story in sorted(stories, key=lambda item: states[item["source"]] != "current"):
+        if story["id"] in unique and states[story["source"]] == "current":
+            observations[story["source"]]["accepted"] -= 1
+            observations[story["source"]]["deduplicated"] += 1
         unique.setdefault(story["id"], story)
-    document = {"checked_at": checked.isoformat(), "sources": states,
+    document = {"checked_at": checked.isoformat(), "sources": states, "observations": observations,
                 "stories": sorted(unique.values(), key=story_order, reverse=True)}
     validate_updates(document)
     atomic_write(path, json.dumps(document, ensure_ascii=False, indent=2) + "\n")

@@ -52,11 +52,11 @@ class OfficialUpdatesTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "official_updates.json"
             with patch("feed_transport.download_source", side_effect=[
-                rss(("NCSC story", ARTICLE, DATE)), rss(("CISA story", ADVISORY, DATE)), rss(), rss(), rss(), rss(), rss(),
+                rss(("NCSC story", ARTICLE, DATE)), rss(("CISA story", ADVISORY, DATE)), rss(), rss(), rss(), rss(), rss(), rss(),
             ]):
                 refresh_updates(path, NOW)
             previous = json.loads(path.read_text(encoding="utf-8"))
-            with patch("feed_transport.download_source", side_effect=[FeedError("Unavailable"), b"<html/>", *[rss()] * 5]):
+            with patch("feed_transport.download_source", side_effect=[FeedError("Unavailable"), b"<html/>", *[rss()] * 7]):
                 refresh_updates(path, NOW + timedelta(minutes=15))
             retained = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(retained["stories"], previous["stories"])
@@ -67,7 +67,7 @@ class OfficialUpdatesTests(unittest.TestCase):
             retained["stories"][0]["url"] = "https://example.com/other"
             with self.assertRaises(ValueError):
                 validate_updates(retained)
-            with patch("feed_transport.download_source", side_effect=[FeedError("Unavailable"), *[rss()] * 6]):
+            with patch("feed_transport.download_source", side_effect=[FeedError("Unavailable"), *[rss()] * 7]):
                 refresh_updates(path, NOW + timedelta(days=31))
             expired = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(expired["stories"], [])
@@ -90,7 +90,7 @@ class OfficialUpdatesTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "official_updates.json"
             path.write_text(json.dumps(earlier), encoding="utf-8")
-            with patch("feed_transport.download_source", side_effect=[FeedError("Unavailable"), rss(), body, brief, rss(), rss(), rss()]):
+            with patch("feed_transport.download_source", side_effect=[FeedError("Unavailable"), rss(), body, brief, rss(), rss(), rss(), rss()]):
                 refresh_updates(path, NOW + timedelta(minutes=15))
             updated = json.loads(path.read_text(encoding="utf-8"))
             validate_updates(updated)
@@ -103,7 +103,7 @@ class OfficialUpdatesTests(unittest.TestCase):
         nhs = "https://digital.nhs.uk/cyber-alerts/2026/cc-10000"
         body = rss(("Operational update", gov, DATE), ("Unrelated announcement", gov + "-other", DATE))
         body = body.replace(b"Excluded body", b"Response to ransomware", 1)
-        for source in ("moj_cyber", "treasury_cyber"):
+        for source in ("moj_cyber", "treasury_cyber", "dsit_cyber"):
             records = parse_stories(source, body, NOW)
             self.assertEqual([row["url"] for row in records], [gov])
             self.assertNotIn("ransomware", json.dumps(records))

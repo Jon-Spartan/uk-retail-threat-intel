@@ -16,6 +16,7 @@ PUBLISHER_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9&(). /-]{0,79}")
 SOURCE_FIELDS = {"id", "publisher", "title", "excerpt", "url", "kev_cve"}
 LEGACY_STATUS_FIELDS = {"state", "checked_at", "generated_at"}
 STATUS_FIELDS = LEGACY_STATUS_FIELDS | {"validated_at"}
+AUTOMATED_PREFIX = "Deterministic selection of public-source evidence."
 BRIEFING_PREFIX = "AI-assisted selection of public-source evidence."
 SOURCE_LIMIT = {"daily": 6, "weekly": 15}
 SECTION_LIMIT = {
@@ -99,7 +100,7 @@ def snapshot_sources(articles, period):
 
 
 def validate_sources(sources, period):
-    require(isinstance(sources, list) and 1 <= len(sources) <= SOURCE_LIMIT[period],
+    require(isinstance(sources, list) and 0 <= len(sources) <= SOURCE_LIMIT[period],
             "Invalid briefing source count.")
     seen = set()
     for number, source in enumerate(sources, 1):
@@ -154,7 +155,7 @@ def response_schema(sources, period):
             section: {
                 "type": "array",
                 "items": {"type": "string", "enum": ids},
-                "minItems": int(section == "facts"),
+                "minItems": int(section == "facts" and bool(sources)),
                 "maxItems": min(len(ids), SECTION_LIMIT[period][section]),
             }
             for section in SECTION_LABELS
@@ -166,7 +167,7 @@ def validate_selection(value, sources, period):
     require(isinstance(value, dict) and set(value) == set(SECTION_LABELS), "Invalid briefing selection fields.")
     allowed = {source["id"] for source in sources}
     for section, selected in value.items():
-        require(isinstance(selected, list) and int(section == "facts") <= len(selected) <= SECTION_LIMIT[period][section]
+        require(isinstance(selected, list) and int(section == "facts" and bool(sources)) <= len(selected) <= SECTION_LIMIT[period][section]
                 and all(isinstance(source_id, str) and source_id in allowed for source_id in selected),
                 "Invalid briefing source references.")
         require(len(selected) == len(set(selected)), "Duplicate briefing source reference.")
@@ -201,10 +202,12 @@ def utc_time(value):
 
 def validate_briefing(document, period):
     required = {"schema_version", "period", "coverage", "generated_at", "validated_at", "sources", "selection"}
-    require(isinstance(document, dict) and set(document) == required, "Invalid briefing document fields.")
+    require(isinstance(document, dict) and set(document) in (required, required | {"method"}), "Invalid briefing document fields.")
     require(type(document["schema_version"]) is int and document["schema_version"] == 1
             and document["period"] == period and document["coverage"] in ("current", "partial"),
             "Invalid briefing document version, period or coverage.")
+    require(document.get("method", "gemini") in ("gemini", "deterministic")
+            and (document["sources"] or document.get("method") == "deterministic"), "Invalid briefing method.")
     generated, validated = (utc_time(document[key]) for key in ("generated_at", "validated_at"))
     require(generated and validated and generated <= validated, "Invalid briefing timestamps.")
     validate_sources(document["sources"], period)
@@ -213,7 +216,9 @@ def validate_briefing(document, period):
 
 def render_briefing(document):
     candidates = candidate_items(document["sources"])
-    lines = [BRIEFING_PREFIX]
+    lines = [AUTOMATED_PREFIX if document.get("method") == "deterministic" else BRIEFING_PREFIX]
+    if not document["sources"]:
+        lines.append("No eligible evidence was available in the reporting window.")
     if document["coverage"] == "partial":
         lines.append("Collection was incomplete.")
     lines += [f'Generated {document["generated_at"]} · Validated {document["validated_at"]}']

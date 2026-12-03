@@ -1,6 +1,6 @@
 import {useEffect, useState} from 'react'
 import {citedTechniques, collectionState, object, recordHref, safeUrl, severity, showDate} from './data'
-import type {BriefingStatus, Period, Snapshot, Threat} from './data'
+import type {BriefingStatus, Observation, Period, Snapshot, Threat} from './data'
 import {Empty, External, Panel, State} from './ui'
 import {BriefingFallback} from './activity'
 
@@ -122,17 +122,18 @@ export function Mitre({snapshot}: {snapshot: Snapshot | null}) {
 }
 
 const titles = ['Facts and attributed reporting', 'Assessments', 'Recommendations']
-type Briefing = {sections: {title: string; rows: {text: string; id: string}[]}[]; sources: {id: string; publisher: string; url: string}[]; stale: boolean}
+type Briefing = {sections: {title: string; rows: {text: string; id: string}[]}[]; sources: {id: string; publisher: string; url: string}[]; stale: boolean; method: string; partial: boolean}
 
 async function readBriefing(period: Period, status: BriefingStatus): Promise<Briefing> {
-  const fetchFile = (suffix: string) => fetch('./data/' + period + suffix, {signal: AbortSignal.timeout(6000)})
+  const fetchFile = (suffix: string) => fetch('./data/' + period + suffix + '?edition=' +
+    encodeURIComponent(status.validated_at || ''), {cache: 'no-store', signal: AbortSignal.timeout(6000)})
   const [evidence, summary] = await Promise.all([fetchFile('_briefing.json'), fetchFile('_summary.md')])
   if (!evidence.ok || !summary.ok) throw Error('Published briefing files are unavailable.')
   const json: unknown = await evidence.json()
   const markdown = (await summary.text()).replace(/\r\n/g, '\n')
   if (!object(json) || json.schema_version !== 1 || json.period !== period || json.generated_at !== status.generated_at ||
     json.validated_at !== status.validated_at || !Array.isArray(json.sources) || !object(json.selection) ||
-    !markdown.startsWith('AI-assisted selection of public-source evidence.\n') || !markdown.includes('\nSources\n')) {
+    !markdown.startsWith((json.method === 'deterministic' ? 'Deterministic' : 'AI-assisted') + ' selection of public-source evidence.\n') || !markdown.includes('\nSources\n')) {
     throw Error('Briefing files do not match the validated publication.')
   }
   const sourceMap = new Map<string, Briefing['sources'][number]>()
@@ -164,10 +165,10 @@ async function readBriefing(period: Period, status: BriefingStatus): Promise<Bri
     }
     return {title, rows}
   })
-  if (!sections[0].rows.length) throw Error('Briefing contains no verified facts.')
+  if (!sections[0].rows.length && (json.method !== 'deterministic' || sourceMap.size)) throw Error('Briefing contains no verified facts.')
   const maxAge = (period === 'daily' ? 36 : 8 * 24) * 3600000
   const sources = sections[0].rows.map(row => sourceMap.get(row.id)!)
-  return {sections, sources, stale: status.state !== 'available' || Date.now() - Date.parse(status.generated_at || '') > maxAge}
+  return {sections, sources, partial: json.coverage === 'partial', method: json.method === 'deterministic' ? 'Deterministic' : 'AI-assisted', stale: status.state !== 'available' || Date.now() - Date.parse(status.generated_at || '') > maxAge}
 }
 
 export function Briefings({snapshot, period, compact = false}: {snapshot: Snapshot | null; period: Period; compact?: boolean}) {
@@ -187,7 +188,7 @@ export function Briefings({snapshot, period, compact = false}: {snapshot: Snapsh
   }, [period, generated, validated, state, key])
   const briefing = result?.key === key ? result.value : undefined
   return <Panel title={period === 'daily' ? 'Daily intelligence briefing' : 'Weekly intelligence briefing'}
-    detail={briefing ? 'AI-assisted selection of public-source evidence' : undefined}>
+    detail={briefing ? briefing.method + ' selection of public-source evidence' : undefined}>
     {compact ? <a href="#/briefings/daily">Read the full briefing</a> : <nav aria-label="Briefing editions" className="inline-links">
       <a href="#/briefings/daily" aria-current={period === 'daily' ? 'page' : undefined}>Daily</a>
       <a href="#/briefings/weekly" aria-current={period === 'weekly' ? 'page' : undefined}>Weekly</a>
@@ -195,6 +196,8 @@ export function Briefings({snapshot, period, compact = false}: {snapshot: Snapsh
     </nav>}
     {briefing ? <div className="briefing-body">
       <div className="notice"><State>{briefing.stale ? 'Stale' : 'Validated'}</State><span>Validated {showDate(validated, true)} UK time</span></div>
+      {briefing.partial && <p>Some sources were unavailable during collection.</p>}
+      {!briefing.sources.length && <p>No eligible evidence was available in the reporting window.</p>}
       {briefing.sections.filter(section => section.rows.length).map(section => <section key={section.title}>
         <h3>{section.title}</h3><ul>{(compact ? section.rows.slice(0, 2) : section.rows).map(row => <li key={row.id}>{row.text} <a href={'#' + period + '-source-' + row.id}
           onClick={event => {event.preventDefault(); document.getElementById(period + '-source-' + row.id)?.focus()}}>[{row.id}]</a></li>)}</ul>
@@ -205,34 +208,47 @@ export function Briefings({snapshot, period, compact = false}: {snapshot: Snapsh
       <a href={'./data/' + period + '_briefing.json'}>Download evidence and selection JSON</a>
     </div> : <>
       <Empty title={briefing === null ? 'Briefing validation or loading failed' : !snapshot || generated && validated ?
-        'Loading briefing evidence' : state === 'failed' ? 'Latest briefing generation or validation failed' : 'No validated AI-assisted briefing available'}/>
+        'Loading briefing evidence' : state === 'failed' ? 'Latest briefing generation or validation failed' : 'No validated briefing available'}/>
       {snapshot && (briefing === null || !generated || !validated) && <BriefingFallback snapshot={snapshot} period={period}/>}
     </>}
   </Panel>
 }
 
+function SourceCounts({value}: {value?: Observation}) {
+  if (!value) return null
+  return <span>Retrieved {value.retrieved} · Accepted {value.accepted} · Rejected {value.rejected} · Deduplicated {value.deduplicated}
+    <br/>Newest source publication {showDate(value.newest, true)} · Last successful check {showDate(value.last_success_at, true)}
+    {value.reason && <><br/>{value.reason}</>}</span>
+}
+
 export function Health({snapshot, refresh}: {snapshot: Snapshot | null; refresh: () => void}) {
   const collection = snapshot?.collection
   const prepared = snapshot?.siteStatus
+  const state = collectionState(snapshot)
   const mismatched = Boolean(prepared?.data_updated_at && collection?.data_updated_at && prepared.data_updated_at !== collection.data_updated_at)
   return <>
-    <Panel title="Collection and validation" trailing={<button className="button" onClick={refresh}>Refresh intelligence</button>}>
-      <div className="notice"><State>{collectionState(snapshot)}</State><span>Last successful collection · {showDate(collection?.last_success_at, true)} UK time</span></div>
-      {mismatched && <p className="notice">The build and collection timestamps refer to different snapshots. A refresh can check for a matching pair.</p>}
+    <Panel title="Collection and validation" trailing={<button className="button" onClick={refresh}>Reload published data</button>}>
+      <div className="notice"><State>{state}</State><span>Last successful collection · {showDate(collection?.last_success_at, true)} UK time</span></div>
+      {state === 'Stale' && <p>The published vulnerability snapshot is older than 90 minutes.</p>}
+      {state === 'Failed' && <p>The latest vulnerability collection failed. Previously collected records are retained.</p>}
+      {state === 'Incomplete' && <p>Some vulnerability sources failed. Available and retained records are shown.</p>}
+      {mismatched && <p className="notice">Pages returned files from different snapshots. Reload published data to check again.</p>}
       <dl className="assurance"><div><dt>Last collection attempt</dt><dd>{showDate(collection?.checked_at, true)}</dd></div>
-        <div><dt>Served Pages build prepared</dt><dd>{showDate(prepared?.prepared_at, true)}</dd></div>
+        <div><dt>Last successful Pages deployment served</dt><dd>{showDate(prepared?.served_at, true)}</dd></div>
+        <div><dt>Last new intelligence discovered</dt><dd>{showDate(snapshot?.lastNewAt, true)}</dd></div>
         <div><dt>Last browser check completed</dt><dd>{showDate(snapshot?.browserCheckedAt, true)}</dd></div>
-        <div><dt>Daily briefing validated</dt><dd>{showDate(snapshot?.briefings.daily?.validated_at, true)}</dd></div>
-        <div><dt>Weekly briefing validated</dt><dd>{showDate(snapshot?.briefings.weekly?.validated_at, true)}</dd></div>
+        {(['daily', 'weekly'] as const).map(period => <div key={period}><dt>{period === 'daily' ? 'Daily' : 'Weekly'} briefing</dt>
+          <dd>{snapshot?.briefings[period]?.state || 'Unavailable'} · {showDate(snapshot?.briefings[period]?.validated_at, true)}</dd></div>)}
         <div><dt>Headline coverage</dt><dd>{snapshot?.storyCoverage || 'Unavailable'}</dd></div>
-        <div><dt>Retail editorial review</dt><dd>{showDate(snapshot?.retail?.reviewed_on)}</dd></div></dl>
+        <div><dt>Automated retail collection</dt><dd>{snapshot?.retail?.coverage || 'Unavailable'} · {showDate(snapshot?.retail?.checked_at, true)}</dd></div></dl>
       <ul className="tool-list">{(Array.isArray(collection?.feeds) ? collection.feeds : [])
         .filter(feed => typeof feed?.name === 'string').map(feed => <li key={feed.name}><span>{feed.name}</span>
-          <span>{feed.state === 'success' ? 'Last check succeeded' : 'Last check unavailable or failed'}</span></li>)}</ul>
+          <span>{feed.state === 'success' ? 'Last check succeeded' : 'Last check failed'}</span>
+          <SourceCounts value={feed.observation}/></li>)}</ul>
     </Panel>
     <Panel title="Headline source checks" detail="Feed check times can advance while the newest published headline stays the same. Times are UK local.">
       <ul className="tool-list">{snapshot?.headlineChecks.map(feed => <li key={feed.name}>
-        <span>{feed.name}</span><span>{feed.coverage} · {showDate(feed.checkedAt, true)}</span>
+        <span>{feed.name}</span><span>{feed.coverage} · {showDate(feed.checkedAt, true)}</span><SourceCounts value={feed.observation}/>
       </li>)}</ul>
     </Panel>
     <Panel title="Exports and methodology" detail="Public-source report exports and evidence standards.">

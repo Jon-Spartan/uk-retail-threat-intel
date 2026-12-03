@@ -9,6 +9,7 @@ const files = [
   ['site_status.json', 'site_status.json', true],
   ['data/threats.json', 'data/threats.json'],
   ['data/intelligence_status.json', 'data/intelligence_status.json'],
+  ['data/sector_updates.json', 'data/sector_updates.json', true],
   ['data/press_updates.json', 'data/press_updates.json', true],
   ['data/official_updates.json', 'data/official_updates.json', true],
   ['data/intelligence_history.json', 'data/intelligence_history.json', true],

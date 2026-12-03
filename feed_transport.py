@@ -17,6 +17,10 @@ class FeedError(ValueError):
     """A source returned an unusable response."""
 
 
+class TransientFeedError(FeedError):
+    """A source returned a retryable HTTP status."""
+
+
 class FeedSession(requests.Session):
     # Requests normally prepares the next redirect even with allow_redirects=False.
     # Skipping preparation keeps unneeded redirect response bodies unread.
@@ -24,7 +28,17 @@ class FeedSession(requests.Session):
         return iter(())
 
 
-def download_source(url, params=None, limit=MAX_BODY, headers=None):
+def download_source(url, params=None, limit=MAX_BODY, headers=None, *, retry=False):
+    try:
+        return _download_source(url, params, limit, headers)
+    except (TransientFeedError, requests.Timeout, requests.ConnectionError):
+        if not retry:
+            raise
+        time.sleep(1)
+        return _download_source(url, params, limit, headers)
+
+
+def _download_source(url, params, limit, headers):
     if not validated_http_url(url) or urlsplit(url).scheme != "https" or urlsplit(url).port not in (None, 443):
         raise FeedError("Source URL is invalid.")
     host = urlsplit(url).hostname
@@ -46,6 +60,8 @@ def download_source(url, params=None, limit=MAX_BODY, headers=None):
                         raise FeedError("Source redirect is outside the allowed hosts.")
                     url, params = target, None
                     continue
+                if response.status_code in (408, 429, 500, 502, 503, 504):
+                    raise TransientFeedError("Source temporarily unavailable.")
                 if response.status_code != 200:
                     raise FeedError("Source HTTP response was unsuccessful.")
                 advertised = response.headers.get("Content-Length")

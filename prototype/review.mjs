@@ -152,7 +152,7 @@ try {
 
   const unavailable = await pageAt(1440, 900)
   await unavailable.route(address => /\/data\/[^/]+\.json$/.test(address.pathname), route => route.fulfill({status: 404}))
-  await unavailable.goto(url, {waitUntil: 'networkidle'})
+  await unavailable.goto(url + '#/overview', {waitUntil: 'networkidle'})
   await unavailable.getByText('No verified snapshot available').waitFor()
   await unavailable.close()
 

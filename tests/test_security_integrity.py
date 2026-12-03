@@ -127,7 +127,9 @@ class IntegrityTests(unittest.TestCase):
         self.assertEqual(status["daily"]["generated_at"], generated_at)
         self.assertEqual(status["daily"]["validated_at"], validated_at)
         self.assertEqual(status["daily"]["state"], "failed")
-        self.assertEqual(pipeline.generate_briefing([], "weekly", "current"), (None, "unavailable"))
+        empty, state = pipeline.generate_briefing([], "weekly", "current")
+        self.assertEqual((empty["method"], state), ("deterministic", "available"))
+        self.assertIn("No eligible evidence", render_summary(empty))
 
     def test_briefing_notifications_use_slot_identity_and_validate_evidence(self):
         Path("data").mkdir()

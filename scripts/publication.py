@@ -26,10 +26,13 @@ from retail_intelligence import REGISTER, validate_register
 from intelligence_history import FILENAME as HISTORY_FILE, validate_history
 
 
+from sector_updates import FILENAME as SECTOR_FILE, approved_citation, classify as classify_sector, validate as validate_sector
+
 REQUIRED = ("threats.json", "intelligence_status.json", "threats.stix.json", "feed.xml")
 OPTIONAL = (
     EXECUTIVE_PREVIOUS_FILE,
     HISTORY_FILE,
+    SECTOR_FILE,
     OFFICIAL_UPDATES_FILE,
     PRESS_UPDATES_FILE,
     "flash_alert.json",
@@ -42,7 +45,7 @@ ASSETS = (
     "SCORING.md",
     "SOURCES.md",
     REGISTER,
-    "assets/index-C0tCoWAi.js",
+    "assets/index-B9OP5Cqw.js",
     "assets/index-Cv_9NMEn.css",
     "licenses/react.txt",
     "licenses/react-dom.txt",
@@ -55,7 +58,7 @@ ASSETS = (
 ASSET_SOURCES = {
     "index.html": "redesign/index.html",
     "classic.html": "redesign/index.html",
-    "assets/index-C0tCoWAi.js": "redesign/assets/index-C0tCoWAi.js",
+    "assets/index-B9OP5Cqw.js": "redesign/assets/index-B9OP5Cqw.js",
     "assets/index-Cv_9NMEn.css": "redesign/assets/index-Cv_9NMEn.css",
     "licenses/react.txt": "redesign/licenses/react.txt",
     "licenses/react-dom.txt": "redesign/licenses/react-dom.txt",
@@ -207,12 +210,15 @@ def validate_records(records, allow_legacy=False, require_identity=False):
 
 
 def validate_status(files):
+    from headline_health import validate_observation
+
     metadata = read_json(files["intelligence_status.json"])
     require(isinstance(metadata, dict) and set(metadata) <= {"collection", "daily", "weekly"},
             "Invalid intelligence status.")
     collection = metadata.get("collection")
     base_fields = {"state", "checked_at", "data_updated_at"}
-    require(isinstance(collection, dict) and set(collection) in (base_fields, base_fields | {"last_success_at", "feeds"}),
+    require(isinstance(collection, dict) and set(collection) in (base_fields, base_fields | {"last_success_at", "feeds"},
+            base_fields | {"last_success_at", "feeds", "last_new_at"}),
             "Invalid collection status fields.")
     state = collection["state"]
     require(state in ("current", "partial", "failed", "snapshot"), "Invalid collection state.")
@@ -228,12 +234,15 @@ def validate_status(files):
         checked = utc_time(checked_at)
         require(last_success is None or (checked and utc_time(last_success)
                 and utc_time(last_success) <= checked), "Invalid successful collection time.")
+        last_new = collection.get("last_new_at")
+        require(last_new is None or (utc_time(last_new) and utc_time(last_new) <= checked),
+                "Invalid discovery timestamp.")
         rows = collection["feeds"]
         require(isinstance(rows, list) and len(rows) <= 32, "Invalid source health list.")
         ids, states = set(), set()
         for row in rows:
-            require(isinstance(row, dict) and set(row) ==
-                    {"id", "name", "kind", "state", "checked_at", "last_success_at", "items"},
+            fields = {"id", "name", "kind", "state", "checked_at", "last_success_at", "items"}
+            require(isinstance(row, dict) and set(row) in (fields, fields | {"observation"}),
                     "Invalid source health fields.")
             identifier, name = row["id"], row["name"]
             require(isinstance(name, str) and 0 < len(name) <= 100 and feed_id(name)
@@ -247,6 +256,11 @@ def validate_status(files):
                     and (row["state"] != "success" or succeeded == observed)
                     and (row["state"] != "failed" or row["items"] == 0),
                     "Invalid source health observation.")
+            if "observation" in row:
+                validate_observation(row["observation"], observed, row["state"] == "success")
+                require(row["observation"]["accepted"] == row["items"]
+                        and row["observation"]["last_success_at"] == row["last_success_at"],
+                        "Source counts do not match collection.")
             ids.add(identifier)
             states.add(row["state"])
         expected = {"current": {"success"}, "partial": {"success", "failed"}, "failed": {"failed"}, "snapshot": set()}
@@ -373,6 +387,10 @@ def validate_data(directory, allow_legacy=False, *, strict=True):
         validate_updates(read_json(files[OFFICIAL_UPDATES_FILE]), restoring=allow_legacy)
     if PRESS_UPDATES_FILE in files:
         validate_press(read_json(files[PRESS_UPDATES_FILE]), restoring=allow_legacy)
+    if SECTOR_FILE in files:
+        validate_sector(read_json(files[SECTOR_FILE]),
+                        read_json(files[OFFICIAL_UPDATES_FILE]) if OFFICIAL_UPDATES_FILE in files else None,
+                        read_json(files[PRESS_UPDATES_FILE]) if PRESS_UPDATES_FILE in files else None)
     records = read_json(files["threats.json"])
     metadata = validate_status(files)
     if EXECUTIVE_PREVIOUS_FILE in files:
@@ -401,7 +419,8 @@ def validate_release_data(directory, allow_legacy=False, *, strict=True):
     for period in ("daily", "weekly"):
         evidence = files.get(f"{period}_briefing.json")
         if evidence:
-            require(all(source["publisher"] == KEV_PUBLISHER for source in read_json(evidence)["sources"]),
+            require(all(source["publisher"] == KEV_PUBLISHER or approved_citation(source)
+                        for source in read_json(evidence)["sources"]),
                     "Briefing includes a source outside the release policy.")
     return files
 
@@ -420,14 +439,27 @@ def restore_data(source, destination):
         isinstance(status.get(period), dict) and set(status[period]) == LEGACY_STATUS_FIELDS
         for period in ("daily", "weekly")
     )
-    if not legacy:
+    if not legacy and SECTOR_FILE not in files:
         replace_data(validate_release_data(source, allow_legacy=True), destination)
         return
     with TemporaryDirectory() as temporary:
         upgraded = Path(temporary)
         copy_files(files, upgraded)
-        discard_legacy_briefings(status, upgraded)
-        (upgraded / "intelligence_status.json").write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
+        if legacy:
+            discard_legacy_briefings(status, upgraded)
+            (upgraded / "intelligence_status.json").write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
+        if SECTOR_FILE in files:
+            # Derive monitoring leads again when classifier rules change between runs.
+            require(OFFICIAL_UPDATES_FILE in files and PRESS_UPDATES_FILE in files, "Missing headline inputs.")
+            official = read_json(files[OFFICIAL_UPDATES_FILE])
+            press = read_json(files[PRESS_UPDATES_FILE])
+            validate_updates(official, restoring=True)
+            validate_press(press, restoring=True)
+            sector = read_json(files[SECTOR_FILE])
+            require(isinstance(sector, dict) and "records" in sector, "Invalid sector update document.")
+            sector["records"] = classify_sector(official, press)
+            (upgraded / SECTOR_FILE).write_text(json.dumps(sector, ensure_ascii=False, indent=2) + "\n",
+                                                encoding="utf-8")
         replace_data(validate_release_data(upgraded, allow_legacy=True), destination)
 
 

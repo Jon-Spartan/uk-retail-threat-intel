@@ -13,7 +13,7 @@ const base = '/uk-retail-threat-intel/';
 const allowedFiles = new Set(['index.html', 'classic.html', 'assets/dashboard.css', 'assets/dashboard.js', 'assets/executive.js', 'assets/theme.js',
   'assets/retail.js', 'assets/retail-intelligence.json',
   'assets/inter.woff2', 'assets/jetbrains-mono.woff2', 'favicon.ico',
-  'assets/index-C0tCoWAi.js', 'assets/index-Cv_9NMEn.css', 'fonts/inter.woff2', 'fonts/jetbrains-mono.woff2']);
+  'assets/index-Cv_9NMEn.css', 'fonts/inter.woff2', 'fonts/jetbrains-mono.woff2']);
 const legacySource = new Map(['dashboard.css', 'dashboard.js', 'executive.js', 'theme.js', 'retail.js', 'inter.woff2',
   'jetbrains-mono.woff2'].map(name => ['assets/' + name, 'assets/' + name]));
 legacySource.set('classic.html', 'index.html');
@@ -58,7 +58,7 @@ async function dashboard(t, initialResponses, {checkCsp = false, clock = false, 
   const errors = [];
   const responses = {'data/official_updates.json': 404, 'data/press_updates.json': 404, 'data/flash_alert.json': 404,
     'site_status.json': 404, 'data/intelligence_history.json': 404,
-    'data/executive_previous.json': 404, ...initialResponses};
+    'data/executive_previous.json': 404, 'data/sector_updates.json': 404, ...initialResponses};
   if (clock) await page.clock.install();
   if (checkCsp) {
     await page.addInitScript(() => {
@@ -85,7 +85,7 @@ async function dashboard(t, initialResponses, {checkCsp = false, clock = false, 
       if (typeof value === 'string') return route.fulfill({body: value, contentType: 'text/plain'});
       return route.fulfill({json: value});
     }
-    if (allowedFiles.has(file)) {
+    if (allowedFiles.has(file) || /^assets\/index-[A-Za-z0-9_-]+\.js$/.test(file)) {
       if (file === 'favicon.ico') return route.fulfill({status: 404});
       const staged = legacy && legacySource.has(file) ? path.join(__dirname, '..', legacySource.get(file)) : path.join(site, file);
       if ((file === 'classic.html' || file === 'index.html') && checkCsp) {
@@ -525,9 +525,9 @@ test('Executive compares new records while open, marks them seen and shows real 
   dataset.records[2].timeline.push({date: '2026-11-27', kind: 'update', publisher: 'Cleverbridge',
     url: 'https://grow.cleverbridge.com/incident-update', summary: 'Follow-up fixture.'});
   await page.getByRole('link', {name: 'Service Health & Exports'}).click();
-  await page.getByText('Served Pages build prepared', {exact: true}).waitFor();
+  await page.getByText('Last successful Pages deployment served', {exact: true}).waitFor();
   await page.getByText(/different snapshots/).waitFor();
-  await page.getByRole('button', {name: 'Refresh intelligence'}).click();
+  await page.getByRole('button', {name: 'Reload published data'}).click();
   await page.getByRole('link', {name: 'Executive Overview'}).click();
   await page.getByRole('link', {name: /10021/}).first().waitFor();
   await page.getByRole('link', {name: /Published source fixture/}).waitFor();
