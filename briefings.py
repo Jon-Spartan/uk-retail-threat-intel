@@ -42,6 +42,64 @@ TOPICS = (
 )
 
 
+MONITORING_TOPICS = (
+    (r"\b(?:post.quantum|PQC|cryptographic agility)\b", "Cryptographic migration",
+     "Teams responsible for payment integrations, certificates and supplier-managed cryptography may need this guidance.",
+     "Find where payment and supplier systems depend on certificates or public-key cryptography. Ask owners about migration plans."),
+    (r"\b(?:WordPress|Drupal|checkout|e.commerce|skimming|online shop\w*)\b", "Online storefronts",
+     "Retailers using the named technology in a storefront, content platform or agency-managed site should check exposure.",
+     "Ask storefront owners and agencies whether the named component is deployed. Check versions against the original advisory."),
+    (r"\b(?:suppliers?|supply.chain|outsourc\w*|managed service\w*|logistics|couriers?|warehous\w*)\b", "Suppliers and logistics",
+     "The report is relevant to teams that depend on external providers for IT, fulfilment or logistics.",
+     "Confirm which provider owns the relevant controls and how they notify your team about incidents or urgent patches."),
+    (r"\b(?:credential\w*|account.takeover|passwords?|phishing|identity)\b", "Account security",
+     "Retailers can use this report to review staff, supplier and customer account protections.",
+     "Check whether the scenario applies to your sign-in or account recovery flows and review monitoring for the cited behaviour."),
+    (r"\b(?:ransomware|extortion)\b", "Ransomware resilience",
+     "The report may inform continuity planning for stores, fulfilment and online trading.",
+     "Check recovery ownership for the services named in the report and confirm the latest restore test."),
+    (r"\b(?:agentic|AI.assisted|AI agents?|artificial intelligence)\b", "AI and cyber defence",
+     "Security teams can use this report to review controls for services that use or are exposed to AI-enabled tools.",
+     "Check the source's defensive guidance against your exposed services and incident response procedures."),
+    (r"\b(?:payment\w*|point.of.sale)\b", "Payments",
+     "Teams responsible for payment processing or checkout should check whether the reported scenario applies.",
+     "Review the source with your payment provider and check affected services and controls."),
+    (r"\b(?:vulnerabilit\w*|advisory|patch\w*|exploitation|security update)\b", "Vulnerability management",
+     "Retail relevance depends on whether your estate or a supplier uses the product named in the report.",
+     "Identify the product owner and affected versions from the source. Flag any matching internet-facing systems for review."),
+)
+
+
+def monitoring_topic(title):
+    return next((topic for topic in MONITORING_TOPICS if re.search(topic[0], title, re.I)), None)
+
+
+def operational_items(sources):
+    candidates = {section: {} for section in SECTION_LABELS}
+    for source in sources:
+        key = source["id"]
+        title = source["title"]
+        date = source.get("publication_date")
+        attribution = source["publisher"] + (f" ({date})" if date else "")
+        if source["kev_cve"]:
+            cve = source["kev_cve"]
+            product = title.removeprefix(f"CISA KEV addition: {cve} in ")
+            detail = f" CISA names {product} as affected." if product != title else ""
+            fact = f"{attribution} lists {cve} as known exploited.{detail}"
+            assessment = "Prioritise review if the affected product is in your estate or a supplier's service."
+            recommendation = f"Check inventory for the product named in {cve} and verify affected versions and fixes in the vendor advisory."
+        else:
+            fact = f"{attribution} reports “{title}”."
+            topic = monitoring_topic(title)
+            assessment, recommendation = topic[2:] if topic else (
+                "The headline provides limited detail about UK retail exposure.",
+                "Open the cited original to identify affected organisations, products or dependencies before taking action.",
+            )
+        for section, label in zip(SECTION_LABELS, (fact, assessment, recommendation)):
+            candidates[section][key] = label
+    return candidates
+
+
 class BriefingValidationError(ValueError):
     """A briefing failed the publication contract."""
 
@@ -67,7 +125,7 @@ def bounded_source_text(text, limit):
     return " ".join(text.split())[:limit].rstrip()
 
 
-def snapshot_sources(articles, period):
+def snapshot_sources(articles, period, *, dated=False):
     sources = []
     seen = set()
     for article in articles:
@@ -93,18 +151,20 @@ def snapshot_sources(articles, period):
             "excerpt": bounded_source_text(article.get("summary"), 350),
             "url": url,
             "kev_cve": kev_cve,
+            **({"publication_date": article.get("publication_date")} if dated else {}),
         })
         if len(sources) == SOURCE_LIMIT[period]:
             break
     return sources
 
 
-def validate_sources(sources, period):
+def validate_sources(sources, period, *, dated=False):
     require(isinstance(sources, list) and 0 <= len(sources) <= SOURCE_LIMIT[period],
             "Invalid briefing source count.")
+    fields = SOURCE_FIELDS | {"publication_date"} if dated else SOURCE_FIELDS
     seen = set()
     for number, source in enumerate(sources, 1):
-        require(isinstance(source, dict) and set(source) == SOURCE_FIELDS, "Invalid briefing source fields.")
+        require(isinstance(source, dict) and set(source) == fields, "Invalid briefing source fields.")
         publisher, url = source["publisher"], source["url"]
         require(source["id"] == f"S{number:02}" and isinstance(publisher, str)
                 and PUBLISHER_PATTERN.fullmatch(publisher) and validated_http_url(url)
@@ -112,6 +172,10 @@ def validate_sources(sources, period):
         require(bool(source["title"]) and source["title"] == bounded_source_text(source["title"], 240)
                 and source["excerpt"] == bounded_source_text(source["excerpt"], 350),
                 "Invalid briefing source evidence.")
+        if dated and source["publication_date"] is not None:
+            stamp = source["publication_date"]
+            require(isinstance(stamp, str) and bool(re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", stamp))
+                    and utc_time(stamp + "T00:00:00+00:00"), "Invalid source publication date.")
         cve = source["kev_cve"]
         if publisher == KEV_PUBLISHER:
             require(production_cve(cve) and url == kev_article_url(cve), "Invalid KEV claim source.")
@@ -202,26 +266,42 @@ def utc_time(value):
 
 def validate_briefing(document, period):
     required = {"schema_version", "period", "coverage", "generated_at", "validated_at", "sources", "selection"}
-    require(isinstance(document, dict) and set(document) in (required, required | {"method"}), "Invalid briefing document fields.")
-    require(type(document["schema_version"]) is int and document["schema_version"] == 1
+    require(isinstance(document, dict), "Invalid briefing document fields.")
+    version = document.get("schema_version")
+    fields = (required, required | {"method"}) if version == 1 else (required | {"method", "weekly_topics"},)
+    require(set(document) in fields, "Invalid briefing document fields.")
+    require(type(document["schema_version"]) is int and document["schema_version"] in (1, 2)
             and document["period"] == period and document["coverage"] in ("current", "partial"),
             "Invalid briefing document version, period or coverage.")
     require(document.get("method", "gemini") in ("gemini", "deterministic")
             and (document["sources"] or document.get("method") == "deterministic"), "Invalid briefing method.")
     generated, validated = (utc_time(document[key]) for key in ("generated_at", "validated_at"))
     require(generated and validated and generated <= validated, "Invalid briefing timestamps.")
-    validate_sources(document["sources"], period)
+    validate_sources(document["sources"], period, dated=version == 2)
+    if version == 2:
+        topics = document["weekly_topics"]
+        require(isinstance(topics, dict) and (period == "weekly" or not topics)
+                and set(topics) <= {topic[1] for topic in MONITORING_TOPICS}, "Invalid briefing topics.")
+        for counts in topics.values():
+            require(isinstance(counts, list) and len(counts) == 2
+                    and all(type(count) is int and 0 <= count <= 1000 for count in counts)
+                    and any(counts), "Invalid weekly headline counts.")
     validate_selection(document["selection"], document["sources"], period)
 
 
 def render_briefing(document):
-    candidates = candidate_items(document["sources"])
+    candidates = (operational_items if document["schema_version"] == 2 else candidate_items)(document["sources"])
     lines = [AUTOMATED_PREFIX if document.get("method") == "deterministic" else BRIEFING_PREFIX]
     if not document["sources"]:
         lines.append("No eligible evidence was available in the reporting window.")
     if document["coverage"] == "partial":
         lines.append("Collection was incomplete.")
     lines += [f'Generated {document["generated_at"]} · Validated {document["validated_at"]}']
+    if document.get("weekly_topics"):
+        lines.extend(("", "Weekly headline comparison"))
+        for topic, (current, previous) in sorted(document["weekly_topics"].items(),
+                                                key=lambda item: (-item[1][0], -item[1][1], item[0])):
+            lines.append(f"{topic} · {current} this week, {previous} in the previous seven days")
     selection = document["selection"]
     for section, heading in SECTION_LABELS.items():
         if selection[section]:

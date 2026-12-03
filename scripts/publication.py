@@ -45,7 +45,7 @@ ASSETS = (
     "SCORING.md",
     "SOURCES.md",
     REGISTER,
-    "assets/index-B9OP5Cqw.js",
+    "assets/index-Bl92Lob0.js",
     "assets/index-Cv_9NMEn.css",
     "licenses/react.txt",
     "licenses/react-dom.txt",
@@ -58,7 +58,7 @@ ASSETS = (
 ASSET_SOURCES = {
     "index.html": "redesign/index.html",
     "classic.html": "redesign/index.html",
-    "assets/index-B9OP5Cqw.js": "redesign/assets/index-B9OP5Cqw.js",
+    "assets/index-Bl92Lob0.js": "redesign/assets/index-Bl92Lob0.js",
     "assets/index-Cv_9NMEn.css": "redesign/assets/index-Cv_9NMEn.css",
     "licenses/react.txt": "redesign/licenses/react.txt",
     "licenses/react-dom.txt": "redesign/licenses/react-dom.txt",

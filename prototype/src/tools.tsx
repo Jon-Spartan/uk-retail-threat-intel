@@ -122,7 +122,7 @@ export function Mitre({snapshot}: {snapshot: Snapshot | null}) {
 }
 
 const titles = ['Facts and attributed reporting', 'Assessments', 'Recommendations']
-type Briefing = {sections: {title: string; rows: {text: string; id: string}[]}[]; sources: {id: string; publisher: string; url: string}[]; stale: boolean; method: string; partial: boolean}
+type Briefing = {operational: boolean; weeklyTopics: {topic: string; current: number; previous: number}[]; sections: {title: string; rows: {text: string; id: string}[]}[]; sources: {id: string; publisher: string; url: string}[]; stale: boolean; method: string; partial: boolean}
 
 async function readBriefing(period: Period, status: BriefingStatus): Promise<Briefing> {
   const fetchFile = (suffix: string) => fetch('./data/' + period + suffix + '?edition=' +
@@ -131,10 +131,23 @@ async function readBriefing(period: Period, status: BriefingStatus): Promise<Bri
   if (!evidence.ok || !summary.ok) throw Error('Published briefing files are unavailable.')
   const json: unknown = await evidence.json()
   const markdown = (await summary.text()).replace(/\r\n/g, '\n')
-  if (!object(json) || json.schema_version !== 1 || json.period !== period || json.generated_at !== status.generated_at ||
+  if (!object(json) || ![1, 2].includes(Number(json.schema_version)) || json.period !== period || json.generated_at !== status.generated_at ||
     json.validated_at !== status.validated_at || !Array.isArray(json.sources) || !object(json.selection) ||
     !markdown.startsWith((json.method === 'deterministic' ? 'Deterministic' : 'AI-assisted') + ' selection of public-source evidence.\n') || !markdown.includes('\nSources\n')) {
     throw Error('Briefing files do not match the validated publication.')
+  }
+  const operational = json.schema_version === 2
+  const weeklyTopics: Briefing['weeklyTopics'] = []
+  if (operational) {
+    if (!object(json.weekly_topics)) throw Error('Missing weekly headline comparison.')
+    for (const [topic, counts] of Object.entries(json.weekly_topics)) {
+      if (period !== 'weekly' || topic.length > 80 || !Array.isArray(counts) || counts.length !== 2 ||
+          !counts.every(count => Number.isInteger(count) && count >= 0 && count <= 1000)) {
+        throw Error('Invalid weekly headline comparison.')
+      }
+      weeklyTopics.push({topic, current: counts[0], previous: counts[1]})
+    }
+    weeklyTopics.sort((a, b) => b.current - a.current || b.previous - a.previous || a.topic.localeCompare(b.topic))
   }
   const sourceMap = new Map<string, Briefing['sources'][number]>()
   for (const source of json.sources) {
@@ -168,7 +181,7 @@ async function readBriefing(period: Period, status: BriefingStatus): Promise<Bri
   if (!sections[0].rows.length && (json.method !== 'deterministic' || sourceMap.size)) throw Error('Briefing contains no verified facts.')
   const maxAge = (period === 'daily' ? 36 : 8 * 24) * 3600000
   const sources = sections[0].rows.map(row => sourceMap.get(row.id)!)
-  return {sections, sources, partial: json.coverage === 'partial', method: json.method === 'deterministic' ? 'Deterministic' : 'AI-assisted', stale: status.state !== 'available' || Date.now() - Date.parse(status.generated_at || '') > maxAge}
+  return {operational, weeklyTopics, sections, sources, partial: json.coverage === 'partial', method: json.method === 'deterministic' ? 'Deterministic' : 'AI-assisted', stale: status.state !== 'available' || Date.now() - Date.parse(status.generated_at || '') > maxAge}
 }
 
 export function Briefings({snapshot, period, compact = false}: {snapshot: Snapshot | null; period: Period; compact?: boolean}) {
@@ -198,7 +211,28 @@ export function Briefings({snapshot, period, compact = false}: {snapshot: Snapsh
       <div className="notice"><State>{briefing.stale ? 'Stale' : 'Validated'}</State><span>Validated {showDate(validated, true)} UK time</span></div>
       {briefing.partial && <p>Some sources were unavailable during collection.</p>}
       {!briefing.sources.length && <p>No eligible evidence was available in the reporting window.</p>}
-      {briefing.sections.filter(section => section.rows.length).map(section => <section key={section.title}>
+      {!compact && Boolean(briefing.weeklyTopics.length) && <section>
+        <h3>Changes in headline coverage</h3>
+        <p>Distinct headlines in the available feeds over the latest seven calendar dates and the preceding seven. Counts reflect reporting coverage.</p>
+        <ul>{briefing.weeklyTopics.map(({topic, current, previous}) => <li key={topic}>
+          <strong>{topic}</strong> · {current} this week, {previous} in the previous seven days
+        </li>)}</ul>
+      </section>}
+      {briefing.operational && briefing.sections[0].rows.length > 0 && <section>
+        <h3>{period === 'daily' ? 'What to look into today' : 'What to follow up this week'}</h3>
+        <ul className="record-list">{(compact ? briefing.sections[0].rows.slice(0, 2) : briefing.sections[0].rows).map(row => {
+          const source = briefing.sources.find(item => item.id === row.id)!
+          const relevance = briefing.sections[1].rows.find(item => item.id === row.id)
+          const action = briefing.sections[2].rows.find(item => item.id === row.id)
+          return <li key={row.id}><div>
+            <p><strong>{row.text}</strong></p>
+            {relevance && <p><strong>Who should check</strong> · {relevance.text}</p>}
+            {action && <p><strong>What to check</strong> · {action.text}</p>}
+            <External url={source.url}>{'Read the original · ' + source.publisher}</External>
+          </div></li>
+        })}</ul>
+      </section>}
+      {!briefing.operational && briefing.sections.filter(section => section.rows.length).map(section => <section key={section.title}>
         <h3>{section.title}</h3><ul>{(compact ? section.rows.slice(0, 2) : section.rows).map(row => <li key={row.id}>{row.text} <a href={'#' + period + '-source-' + row.id}
           onClick={event => {event.preventDefault(); document.getElementById(period + '-source-' + row.id)?.focus()}}>[{row.id}]</a></li>)}</ul>
       </section>)}
