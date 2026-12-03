@@ -408,13 +408,27 @@ BRIEFING_SYSTEM_INSTRUCTION = (
 )
 
 
-def generate_briefing(articles, period, coverage, is_peak=False, weekly_topics=None):
+def generate_briefing(articles, period, coverage, is_peak=False, weekly_topics=None, decision_mode=False):
     api_key = os.getenv("GEMINI_API_KEY")
+    if decision_mode:
+        from decision_briefings import decision_items
+
+        limit = SECTION_LIMIT[period]["recommendations"]
+        selected = articles[:limit]
+        if period == "weekly":
+            follow_up = next((item for item in articles if item["decision"]["status"] in ("open", "last_available")), None)
+            if follow_up and follow_up not in selected:
+                selected[-1] = follow_up
+        articles = selected
     sources = snapshot_sources(articles, period, dated=True)
+    decisions = {}
+    if decision_mode:
+        by_url = {item["url"]: item["decision"] for item in articles}
+        decisions = {source["id"]: by_url[source["url"]] for source in sources}
     selection = None
     if api_key and sources:
         try:
-            candidates = operational_items(sources)
+            candidates = decision_items(sources, decisions) if decision_mode else operational_items(sources)
             request_data = {
                 "period": period,
                 "peak_trading": is_peak,
@@ -438,12 +452,18 @@ def generate_briefing(articles, period, coverage, is_peak=False, weekly_topics=N
                 raise BriefingValidationError("Unexpected model tool output.")
             selection = parse_json(response.text, limit=4096)
             validate_selection(selection, sources, period)
+            if decision_mode:
+                if set(selection["facts"]) != set(decisions):
+                    raise BriefingValidationError("Model omitted a decision.")
+                selection = {section: selection["facts"] for section in SECTION_LIMIT[period]}
         except Exception:
             logging.warning("%s Gemini selection unavailable or invalid. Using deterministic selection.", period)
             selection = None
 
     method = "gemini" if selection is not None else "deterministic"
-    if selection is None:
+    if selection is None and decision_mode:
+        selection = {section: list(decisions) for section in SECTION_LIMIT[period]}
+    elif selection is None:
         ordered, deferred, seen_topics = [], [], set()
         for source in sources:
             topic = monitoring_topic(source["title"])
@@ -459,6 +479,10 @@ def generate_briefing(articles, period, coverage, is_peak=False, weekly_topics=N
         "schema_version": 2, "weekly_topics": weekly_topics or {}, "method": method, "period": period, "coverage": coverage,
         "generated_at": now, "validated_at": now, "sources": sources, "selection": selection,
     }
+    if decision_mode:
+        document["schema_version"] = 3
+        document["decisions"] = decisions
+        del document["weekly_topics"]
     validate_briefing(document, period)
     return document, "available"
 
@@ -614,14 +638,18 @@ def update_briefing(articles, collection_state, status, weekly=False, is_peak=Fa
     if collection_state == "failed" and not Path("data/sector_updates.json").exists():
         document, state = None, "failed"
     else:
-        from sector_updates import briefing_headlines, weekly_headline_topics
+        from decision_briefings import decision_candidates
+        from sector_updates import briefing_headlines
+
         now = datetime.now(timezone.utc)
         headlines = briefing_headlines(Path("data"), period, now)
-        cutoff = (now - timedelta(days=1 if period == "daily" else 7)).timestamp()
-        recent = [{**item, "publication_date": datetime.fromtimestamp(item["_timestamp"], timezone.utc).date().isoformat()}
-                  for item in articles if not item.get("carried_forward") and item.get("_timestamp", 0) >= cutoff]
-        # Keep a slot for catalogue evidence when headlines are plentiful.
-        ordered = headlines[:1] + recent[:1] + headlines[1:] + recent[1:]
+        previous = None
+        if weekly:
+            try:
+                previous, _ = load_briefing_pair(period, path, evidence_path, status.get(period, {}))
+            except (OSError, UnicodeError, BriefingValidationError):
+                pass
+        candidates = decision_candidates(articles, headlines, previous, period, now)
         from sector_updates import OFFICIAL, PRESS, read
         official, press = read(Path("data") / OFFICIAL), read(Path("data") / PRESS)
         incomplete = (collection_state != "current" or official and "unavailable" in official["sources"].values()
@@ -630,9 +658,8 @@ def update_briefing(articles, collection_state, status, weekly=False, is_peak=Fa
                                                   or press and press["research"] == "current"):
             document, state = None, "failed"
         else:
-            topics = weekly_headline_topics(Path("data"), now) if weekly else {}
-            document, state = generate_briefing(ordered, period, "partial" if incomplete else "current",
-                                                is_peak=is_peak, weekly_topics=topics)
+            document, state = generate_briefing(candidates, period, "partial" if incomplete else "current",
+                                                is_peak=is_peak, decision_mode=True)
 
     if document is not None:
         atomic_write(path, render_summary(document))

@@ -122,7 +122,7 @@ export function Mitre({snapshot}: {snapshot: Snapshot | null}) {
 }
 
 const titles = ['Facts and attributed reporting', 'Assessments', 'Recommendations']
-type Briefing = {operational: boolean; weeklyTopics: {topic: string; current: number; previous: number}[]; sections: {title: string; rows: {text: string; id: string}[]}[]; sources: {id: string; publisher: string; url: string}[]; stale: boolean; method: string; partial: boolean}
+type Briefing = {operational: boolean; decisionBriefing: boolean; weeklyTopics: {topic: string; current: number; previous: number}[]; sections: {title: string; rows: {text: string; id: string}[]}[]; sources: {id: string; publisher: string; url: string; advisories: string[]}[]; stale: boolean; method: string; partial: boolean}
 
 async function readBriefing(period: Period, status: BriefingStatus): Promise<Briefing> {
   const fetchFile = (suffix: string) => fetch('./data/' + period + suffix + '?edition=' +
@@ -131,14 +131,15 @@ async function readBriefing(period: Period, status: BriefingStatus): Promise<Bri
   if (!evidence.ok || !summary.ok) throw Error('Published briefing files are unavailable.')
   const json: unknown = await evidence.json()
   const markdown = (await summary.text()).replace(/\r\n/g, '\n')
-  if (!object(json) || ![1, 2].includes(Number(json.schema_version)) || json.period !== period || json.generated_at !== status.generated_at ||
+  if (!object(json) || ![1, 2, 3].some(version => version === json.schema_version) || json.period !== period || json.generated_at !== status.generated_at ||
     json.validated_at !== status.validated_at || !Array.isArray(json.sources) || !object(json.selection) ||
     !markdown.startsWith((json.method === 'deterministic' ? 'Deterministic' : 'AI-assisted') + ' selection of public-source evidence.\n') || !markdown.includes('\nSources\n')) {
     throw Error('Briefing files do not match the validated publication.')
   }
-  const operational = json.schema_version === 2
+  const decisionBriefing = json.schema_version === 3
+  const operational = json.schema_version === 2 || decisionBriefing
   const weeklyTopics: Briefing['weeklyTopics'] = []
-  if (operational) {
+  if (json.schema_version === 2) {
     if (!object(json.weekly_topics)) throw Error('Missing weekly headline comparison.')
     for (const [topic, counts] of Object.entries(json.weekly_topics)) {
       if (period !== 'weekly' || topic.length > 80 || !Array.isArray(counts) || counts.length !== 2 ||
@@ -149,13 +150,19 @@ async function readBriefing(period: Period, status: BriefingStatus): Promise<Bri
     }
     weeklyTopics.sort((a, b) => b.current - a.current || b.previous - a.previous || a.topic.localeCompare(b.topic))
   }
+  const decisions = object(json.decisions) ? json.decisions : null
+  if (decisionBriefing && !decisions) throw Error('Missing decision evidence.')
   const sourceMap = new Map<string, Briefing['sources'][number]>()
   for (const source of json.sources) {
     const url = object(source) ? safeUrl(source.url) : null
     if (!object(source) || typeof source.id !== 'string' || typeof source.publisher !== 'string' || !url || sourceMap.has(source.id)) {
       throw Error('Invalid briefing source.')
     }
-    sourceMap.set(source.id, {id: source.id, url, publisher: source.publisher})
+    const decision = decisions?.[source.id]
+    const remediation = object(decision) && object(decision.remediation) ? decision.remediation : null
+    const advisories = remediation && Array.isArray(remediation.vendor_advisories)
+      ? remediation.vendor_advisories.map(safeUrl).filter((url): url is string => Boolean(url)).slice(0, 4) : []
+    sourceMap.set(source.id, {id: source.id, url, publisher: source.publisher, advisories})
   }
   const keys = ['facts', 'assessments', 'recommendations']
   const body = markdown.split('\nSources\n')[0]
@@ -181,7 +188,7 @@ async function readBriefing(period: Period, status: BriefingStatus): Promise<Bri
   if (!sections[0].rows.length && (json.method !== 'deterministic' || sourceMap.size)) throw Error('Briefing contains no verified facts.')
   const maxAge = (period === 'daily' ? 36 : 8 * 24) * 3600000
   const sources = sections[0].rows.map(row => sourceMap.get(row.id)!)
-  return {operational, weeklyTopics, sections, sources, partial: json.coverage === 'partial', method: json.method === 'deterministic' ? 'Deterministic' : 'AI-assisted', stale: status.state !== 'available' || Date.now() - Date.parse(status.generated_at || '') > maxAge}
+  return {operational, decisionBriefing, weeklyTopics, sections, sources, partial: json.coverage === 'partial', method: json.method === 'deterministic' ? 'Deterministic' : 'AI-assisted', stale: status.state !== 'available' || Date.now() - Date.parse(status.generated_at || '') > maxAge}
 }
 
 export function Briefings({snapshot, period, compact = false}: {snapshot: Snapshot | null; period: Period; compact?: boolean}) {
@@ -210,7 +217,8 @@ export function Briefings({snapshot, period, compact = false}: {snapshot: Snapsh
     {briefing ? <div className="briefing-body">
       <div className="notice"><State>{briefing.stale ? 'Stale' : 'Validated'}</State><span>Validated {showDate(validated, true)} UK time</span></div>
       {briefing.partial && <p>Some sources were unavailable during collection.</p>}
-      {!briefing.sources.length && <p>No eligible evidence was available in the reporting window.</p>}
+      {!briefing.sources.length && <p>{briefing.decisionBriefing ? 'No items met the follow-up threshold in the available evidence.' :
+        'No eligible evidence was available in the reporting window.'}</p>}
       {!compact && Boolean(briefing.weeklyTopics.length) && <section>
         <h3>Changes in headline coverage</h3>
         <p>Distinct headlines in the available feeds over the latest seven calendar dates and the preceding seven. Counts reflect reporting coverage.</p>
@@ -229,6 +237,9 @@ export function Briefings({snapshot, period, compact = false}: {snapshot: Snapsh
             {relevance && <p><strong>Who should check</strong> · {relevance.text}</p>}
             {action && <p><strong>What to check</strong> · {action.text}</p>}
             <External url={source.url}>{'Read the original · ' + source.publisher}</External>
+            {source.advisories.map((url, index) => <p key={url}>
+              <External url={url}>{source.advisories.length > 1 ? 'Vendor advisory ' + (index + 1) : 'Vendor advisory'}</External>
+            </p>)}
           </div></li>
         })}</ul>
       </section>}

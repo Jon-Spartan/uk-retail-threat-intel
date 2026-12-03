@@ -268,16 +268,20 @@ def validate_briefing(document, period):
     required = {"schema_version", "period", "coverage", "generated_at", "validated_at", "sources", "selection"}
     require(isinstance(document, dict), "Invalid briefing document fields.")
     version = document.get("schema_version")
-    fields = (required, required | {"method"}) if version == 1 else (required | {"method", "weekly_topics"},)
+    fields = {
+        1: (required, required | {"method"}),
+        2: (required | {"method", "weekly_topics"},),
+        3: (required | {"method", "decisions"},),
+    }.get(version, ()) if type(version) is int else ()
     require(set(document) in fields, "Invalid briefing document fields.")
-    require(type(document["schema_version"]) is int and document["schema_version"] in (1, 2)
+    require(type(document["schema_version"]) is int and document["schema_version"] in (1, 2, 3)
             and document["period"] == period and document["coverage"] in ("current", "partial"),
             "Invalid briefing document version, period or coverage.")
     require(document.get("method", "gemini") in ("gemini", "deterministic")
             and (document["sources"] or document.get("method") == "deterministic"), "Invalid briefing method.")
     generated, validated = (utc_time(document[key]) for key in ("generated_at", "validated_at"))
     require(generated and validated and generated <= validated, "Invalid briefing timestamps.")
-    validate_sources(document["sources"], period, dated=version == 2)
+    validate_sources(document["sources"], period, dated=version >= 2)
     if version == 2:
         topics = document["weekly_topics"]
         require(isinstance(topics, dict) and (period == "weekly" or not topics)
@@ -288,12 +292,45 @@ def validate_briefing(document, period):
                     and any(counts), "Invalid weekly headline counts.")
     validate_selection(document["selection"], document["sources"], period)
 
+    if version == 3:
+        from classification import valid_remediation
+        from decision_briefings import STATUSES, qualifies
+
+        decisions = document["decisions"]
+        facts = document["selection"]["facts"]
+        require(isinstance(decisions, dict) and set(decisions) == {source["id"] for source in document["sources"]},
+                "Invalid decision evidence.")
+        require(all(document["selection"][section] == facts for section in SECTION_LABELS),
+                "Every decision needs a reason and next action.")
+        for source in document["sources"]:
+            item = decisions[source["id"]]
+            require(isinstance(item, dict) and set(item) == {"status", "first_seen", "last_seen", "remediation"},
+                    "Invalid decision fields.")
+            first, last = (utc_time(item[key] + "T00:00:00+00:00") if isinstance(item[key], str)
+                           and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", item[key]) else None
+                           for key in ("first_seen", "last_seen"))
+            require(qualifies(source["publisher"], source["title"], source["kev_cve"])
+                    and isinstance(item["status"], str) and item["status"] in STATUSES
+                    and (period == "weekly" or item["status"] == "new")
+                    and first and last and first <= last <= generated
+                    and (item["remediation"] is None or source["kev_cve"]
+                         and valid_remediation(item["remediation"], source["kev_cve"])),
+                    "Invalid decision source or evidence.")
+
 
 def render_briefing(document):
-    candidates = (operational_items if document["schema_version"] == 2 else candidate_items)(document["sources"])
+    if document["schema_version"] == 3:
+        from decision_briefings import STATUSES, decision_items
+
+        candidates = decision_items(document["sources"], document["decisions"])
+        for key, fact in candidates["facts"].items():
+            candidates["facts"][key] = STATUSES[document["decisions"][key]["status"]] + " · " + fact
+    else:
+        candidates = (operational_items if document["schema_version"] == 2 else candidate_items)(document["sources"])
     lines = [AUTOMATED_PREFIX if document.get("method") == "deterministic" else BRIEFING_PREFIX]
     if not document["sources"]:
-        lines.append("No eligible evidence was available in the reporting window.")
+        lines.append("No items met the follow-up threshold in the available evidence."
+                     if document["schema_version"] == 3 else "No eligible evidence was available in the reporting window.")
     if document["coverage"] == "partial":
         lines.append("Collection was incomplete.")
     lines += [f'Generated {document["generated_at"]} · Validated {document["validated_at"]}']
