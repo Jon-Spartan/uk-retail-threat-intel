@@ -86,6 +86,10 @@ Run `python -m sector_updates` from the repository root before running the main 
 **Service Health & Exports** distinguishes the last attempt, last successful vulnerability collection, last newly observed item and Pages response timestamp. The Pages deployment time shown in the dashboard comes from the served status file’s HTTP Last-Modified header. Per-source counts describe the latest check. A successful empty result has zero accepted records. Failed checks keep eligible records from the previous validated dataset until the relevant retention window expires. **Reload published data** requests fresh browser responses from Pages.
 
 
+### Optional Google Chat flash alerts
+
+The default-branch notification job can send validated CISA KEV additions to Google Chat after publication validation. Set `GOOGLE_CHAT_WEBHOOK_URL` as an Actions secret and `ENABLE_GOOGLE_CHAT_FLASH_ALERTS` to `true` to use the existing integration. Stable per-CVE message IDs support deduplicated retries. Delivery state stays outside the public artifact. [Google Chat webhook setup](https://developers.google.com/workspace/chat/quickstart/webhooks)
+
 ## Privacy and security
 
 - My Stack preferences stay in this browser's local storage. Filtering runs on the page, and application requests do not send the preferences. **Clear My Stack** deletes the stored preferences while preserving the theme. The flash dismissal is stored for the browser session.
